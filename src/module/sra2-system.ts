@@ -61,8 +61,11 @@ import { Migration_13_4_5 } from "./migration/migration-13.4.5.mjs";
 import { Migration_14_4_2 } from "./migration/migration-14.4.2.mjs";
 // @ts-ignore - JavaScript module without type declarations
 import { Migration_14_5_0 } from "./migration/migration-14.5.0.mjs";
+// @ts-ignore - JavaScript module without type declarations
+import { Migration_14_6_0 } from "./migration/migration-14.6.0.mjs";
 import { registerGeminiSetting } from "./helpers/gemini-image.js";
 import { registerAstralVisionHooks, registerAstralCanvasClasses, registerAstralSettings } from "./canvas/astral-vision.js";
+import { registerEnhancedVisionHooks, registerEnhancedVisionCanvasClasses, registerEnhancedVisionSettings } from "./canvas/enhanced-vision.js";
 // @ts-ignore - JavaScript module without type declarations
 import { HOOKS } from "./hooks.mjs";
 
@@ -198,6 +201,9 @@ export class SRA2System {
     registerAstralSettings();
     registerAstralCanvasClasses();
     registerAstralVisionHooks();
+    registerEnhancedVisionSettings();
+    registerEnhancedVisionCanvasClasses();
+    registerEnhancedVisionHooks();
     this.registerGroupAnarchySetting();
     this.registerGeminiSetting();
 
@@ -242,6 +248,7 @@ export class SRA2System {
       declareMigration(new Migration_13_4_5());
       declareMigration(new Migration_14_4_2());
       declareMigration(new Migration_14_5_0());
+      declareMigration(new Migration_14_6_0());
     });
   }
 

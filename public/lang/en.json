@@ -14,6 +14,13 @@
         }
     },
     "SRA2": {
+        "VISION": {
+            "TITLE": "Vision",
+            "THERMOGRAPHIC": "Thermographic vision",
+            "THERMOGRAPHIC_HINT": "On a scene with token vision, the character sees in the dark the heat signature of the living beings, vehicles and drones in its line of sight.",
+            "LOW_LIGHT": "Low-light vision",
+            "LOW_LIGHT_HINT": "On a scene with token vision, the character sees what is in the dark, without colours, as long as the scene is not in total darkness (darkness level below 1)."
+        },
         "ASTRAL": {
             "FORM": "astral form",
             "FORM_SYNC_ERROR": "Could not create or remove the astral form token"
@@ -1120,6 +1127,10 @@
             "AURA_ESSENCE": {
                 "TITLE": "Auras: show the loss of Essence (house rule)",
                 "DESC": "On the astral plane, a being's aura darkens and gets covered in dark blotches as soon as its Essence drops below 6. By the rules, Essence can only be read with an astral observation test: leave unchecked to follow them."
+            },
+            "THERMOGRAPHIC_SCENERY": {
+                "TITLE": "Thermographic vision: see the scenery in the dark",
+                "DESC": "A character with thermographic vision makes out the scenery in the dark, in cold, dim tones, as far as its line of sight goes. Uncheck to let it see heat signatures only (living beings, vehicles, drones)."
             },
             "GEMINI": {
                 "TITLE": "Gemini API Key",

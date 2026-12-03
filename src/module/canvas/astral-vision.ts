@@ -231,7 +231,7 @@ function astralViewers(): any[] {
  * precision: both shaders declare inputSize, and the program does not link
  * if its precision differs between them.
  */
-const ASTRAL_AURA_VERTEX = `
+export const ASTRAL_AURA_VERTEX = `
 precision mediump float;
 attribute vec2 aVertexPosition;
 uniform mat3 projectionMatrix;
@@ -470,11 +470,22 @@ function getCutoutTexture(texture: any): any {
 /** Cut-out texture currently shown by a token mesh instead of its own */
 const shownCutouts = new WeakMap<object, any>();
 
-/** Show the cut-out figure of a disc token while it has its astral look */
-function setCutout(token: any, active: boolean): void {
-  const mesh = token.mesh;
+/** Looks that currently need the cut-out figure of a token mesh (astral aura, heat signature…) */
+const cutoutReasons = new WeakMap<object, Set<string>>();
+
+/**
+ * Show the cut-out figure of a disc token for as long as one of its looks
+ * needs it: each look asks for it, and releases it, under its own name.
+ */
+export function requestCutout(token: any, reason: string, active: boolean): void {
+  const mesh = token?.mesh;
+  if (!mesh) return;
+  let reasons = cutoutReasons.get(mesh);
+  if (!reasons) cutoutReasons.set(mesh, reasons = new Set());
+  if (active) reasons.add(reason);
+  else reasons.delete(reason);
   const shown = shownCutouts.get(mesh);
-  const cutout = active && !token.hasDynamicRing ? getCutoutTexture(token.texture) : null;
+  const cutout = reasons.size > 0 && !token.hasDynamicRing ? getCutoutTexture(token.texture) : null;
   if (cutout) {
     if (mesh.texture !== cutout) mesh.texture = cutout;
     shownCutouts.set(mesh, cutout);
@@ -526,7 +537,7 @@ function setAura(token: any, aura: { look: AuraLook; vitality: number } | null):
   if (!mesh) return;
   let filter = auraFilters.get(mesh);
   const filters: any[] = mesh.filters ?? [];
-  setCutout(token, !!aura);
+  requestCutout(token, 'aura', !!aura);
   if (!aura) {
     if (filter && filters.includes(filter)) mesh.filters = filters.filter(f => f !== filter);
     return;

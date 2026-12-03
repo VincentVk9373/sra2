@@ -14,6 +14,13 @@
         }
     },
     "SRA2": {
+        "VISION": {
+            "TITLE": "Vision",
+            "THERMOGRAPHIC": "Vision thermographique",
+            "THERMOGRAPHIC_HINT": "Sur une scène avec vision des tokens, le personnage voit dans le noir la signature thermique des êtres vivants, des véhicules et des drones qui sont dans sa ligne de vue.",
+            "LOW_LIGHT": "Vision nocturne",
+            "LOW_LIGHT_HINT": "Sur une scène avec vision des tokens, le personnage voit sans couleurs ce qui est dans le noir, tant que la scène n'est pas dans l'obscurité totale (niveau d'obscurité inférieur à 1)."
+        },
         "ASTRAL": {
             "FORM": "forme astrale",
             "FORM_SYNC_ERROR": "Impossible de créer ou de supprimer le token de la forme astrale"
@@ -1120,6 +1127,10 @@
             "AURA_ESSENCE": {
                 "TITLE": "Auras : montrer la perte d'Essence (règle maison)",
                 "DESC": "Sur le plan astral, l'aura d'un être s'assombrit et se couvre de taches noires dès que son Essence passe sous 6. Selon les règles, l'Essence ne se lit qu'avec un test d'observation astrale : laissez décoché pour les suivre."
+            },
+            "THERMOGRAPHIC_SCENERY": {
+                "TITLE": "Vision thermographique : voir le décor dans le noir",
+                "DESC": "Un personnage doté de la vision thermographique distingue le décor plongé dans le noir, en teintes froides et sombres, aussi loin que porte sa ligne de vue. Décochez pour qu'il n'y voie que les signatures thermiques (êtres vivants, véhicules, drones)."
             },
             "GEMINI": {
                 "TITLE": "Clé API Gemini",

@@ -12,6 +12,7 @@
     "maxLogic": 4,
     "maxCharisma": 5,
     "anarchyBonus": 0,
+    "lowLightVision": true,
     "reference": ""
   },
   "effects": [],

@@ -30,6 +30,24 @@
             <p class="notes">{{localize "SRA2.FEATS.AWAKENED.ASTRAL_BEING_HINT"}}</p>
           </div>
 {{/inline}}
+{{!-- Enhanced vision, shared by the trait, cyberware, equipment and power feats --}}
+{{#*inline "visionAbilities"}}
+          <div class="form-group checkbox-group">
+            <label>
+              <input type="checkbox" name="system.thermographicVision" {{checked system.thermographicVision}} />
+              {{localize "SRA2.VISION.THERMOGRAPHIC"}}
+            </label>
+            <p class="notes">{{localize "SRA2.VISION.THERMOGRAPHIC_HINT"}}</p>
+          </div>
+
+          <div class="form-group checkbox-group">
+            <label>
+              <input type="checkbox" name="system.lowLightVision" {{checked system.lowLightVision}} />
+              {{localize "SRA2.VISION.LOW_LIGHT"}}
+            </label>
+            <p class="notes">{{localize "SRA2.VISION.LOW_LIGHT_HINT"}}</p>
+          </div>
+{{/inline}}
 <form class="{{cssClass}} sra2-item-sheet sra2-feat-sheet" autocomplete="off">
   <header class="sheet-header">
     <img class="profile-img" src="{{item.img}}" data-edit="img" title="{{item.name}}" />
@@ -228,6 +246,11 @@
             </label>
             <p class="notes">{{localize "SRA2.FEATS.IS_BIOWARE_HINT"}}</p>
           </div>
+          {{/if}}
+
+          {{#if canGrantVision}}
+          <h3><i class="fas fa-eye"></i> {{localize "SRA2.VISION.TITLE"}}</h3>
+          {{> visionAbilities}}
           {{/if}}
 
           <h3>{{localize "SRA2.FEATS.CHOICE_OPTIONS"}}</h3>

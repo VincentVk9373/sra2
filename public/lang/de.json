@@ -14,6 +14,13 @@
         }
     },
     "SRA2": {
+        "VISION": {
+            "TITLE": "Sicht",
+            "THERMOGRAPHIC": "Infrarotsicht",
+            "THERMOGRAPHIC_HINT": "Auf einer Szene mit Token-Sicht sieht der Charakter im Dunkeln die Wärmesignatur der Lebewesen, Fahrzeuge und Drohnen in seiner Sichtlinie.",
+            "LOW_LIGHT": "Restlichtverstärkung",
+            "LOW_LIGHT_HINT": "Auf einer Szene mit Token-Sicht sieht der Charakter ohne Farben, was im Dunkeln liegt, solange die Szene nicht in völliger Dunkelheit liegt (Dunkelheitsstufe unter 1)."
+        },
         "ASTRAL": {
             "FORM": "Astralgestalt",
             "FORM_SYNC_ERROR": "Das Token der Astralgestalt konnte nicht erstellt oder entfernt werden"
@@ -1120,6 +1127,10 @@
             "AURA_ESSENCE": {
                 "TITLE": "Auren: Essenzverlust anzeigen (Hausregel)",
                 "DESC": "Auf der Astralebene verdunkelt sich die Aura eines Wesens und bekommt dunkle Flecken, sobald seine Essenz unter 6 fällt. Nach den Regeln lässt sich die Essenz nur mit einer Probe auf astrale Beobachtung lesen: deaktiviert lassen, um ihnen zu folgen."
+            },
+            "THERMOGRAPHIC_SCENERY": {
+                "TITLE": "Infrarotsicht: Umgebung im Dunkeln sehen",
+                "DESC": "Ein Charakter mit Infrarotsicht erkennt die Umgebung im Dunkeln in kalten, dunklen Tönen, so weit seine Sichtlinie reicht. Deaktivieren, damit er dort nur Wärmesignaturen sieht (Lebewesen, Fahrzeuge, Drohnen)."
             },
             "GEMINI": {
                 "TITLE": "Gemini-API-Schlüssel",

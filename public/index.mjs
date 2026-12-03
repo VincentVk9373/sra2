@@ -1,15 +1,15 @@
-const SYSTEM_ID = "sra2";
+const SYSTEM_ID$1 = "sra2";
 const SYSTEM$1 = {
-  id: SYSTEM_ID,
+  id: SYSTEM_ID$1,
   LOG: {
-    HEAD: `${SYSTEM_ID} | `
+    HEAD: `${SYSTEM_ID$1} | `
   },
-  SOCKET: `system.${SYSTEM_ID}`,
+  SOCKET: `system.${SYSTEM_ID$1}`,
   PATH: {
-    ROOT: `systems/${SYSTEM_ID}`,
-    STYLE: `systems/${SYSTEM_ID}/style`,
-    TEMPLATES: `systems/${SYSTEM_ID}/templates`,
-    ASSETS: `systems/${SYSTEM_ID}/assets`
+    ROOT: `systems/${SYSTEM_ID$1}`,
+    STYLE: `systems/${SYSTEM_ID$1}/style`,
+    TEMPLATES: `systems/${SYSTEM_ID$1}/templates`,
+    ASSETS: `systems/${SYSTEM_ID$1}/assets`
   }
 };
 function setSidebarIcons() {
@@ -1385,6 +1385,17 @@ class FeatDataModel extends foundry.abstract.TypeDataModel {
         initial: false,
         label: "SRA2.FEATS.AWAKENED.ASTRAL_BEING"
       }),
+      // Enhanced vision granted by the feat (cybereyes, goggles, trait, power)
+      thermographicVision: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.VISION.THERMOGRAPHIC"
+      }),
+      lowLightVision: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.VISION.LOW_LIGHT"
+      }),
       sorcery: new fields.BooleanField({
         required: true,
         initial: false,
@@ -2673,6 +2684,18 @@ class MetatypeDataModel extends foundry.abstract.TypeDataModel {
         max: 10,
         integer: true,
         label: "SRA2.METATYPES.ANARCHY_BONUS"
+      }),
+      // Sees heat: warm tokens and the scenery in the dark (trolls, dwarves)
+      thermographicVision: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.VISION.THERMOGRAPHIC"
+      }),
+      // Amplifies light: sees in the dark unless the scene is in total darkness (elves, orks)
+      lowLightVision: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.VISION.LOW_LIGHT"
       }),
       reference: new fields.StringField({
         required: false,
@@ -7607,10 +7630,16 @@ function getCutoutTexture(texture) {
   return cutout;
 }
 const shownCutouts = /* @__PURE__ */ new WeakMap();
-function setCutout(token, active) {
-  const mesh = token.mesh;
+const cutoutReasons = /* @__PURE__ */ new WeakMap();
+function requestCutout(token, reason, active) {
+  const mesh = token?.mesh;
+  if (!mesh) return;
+  let reasons = cutoutReasons.get(mesh);
+  if (!reasons) cutoutReasons.set(mesh, reasons = /* @__PURE__ */ new Set());
+  if (active) reasons.add(reason);
+  else reasons.delete(reason);
   const shown = shownCutouts.get(mesh);
-  const cutout = active && !token.hasDynamicRing ? getCutoutTexture(token.texture) : null;
+  const cutout = reasons.size > 0 && !token.hasDynamicRing ? getCutoutTexture(token.texture) : null;
   if (cutout) {
     if (mesh.texture !== cutout) mesh.texture = cutout;
     shownCutouts.set(mesh, cutout);
@@ -7650,7 +7679,7 @@ function setAura(token, aura) {
   if (!mesh) return;
   let filter = auraFilters.get(mesh);
   const filters = mesh.filters ?? [];
-  setCutout(token, !!aura);
+  requestCutout(token, "aura", !!aura);
   if (!aura) {
     if (filter && filters.includes(filter)) mesh.filters = filters.filter((f) => f !== filter);
     return;
@@ -12022,6 +12051,330 @@ class ServerSheet extends ActorSheet {
     }));
   }
 }
+const SYSTEM_ID = "sra2";
+const THERMOGRAPHIC_ID = "sra2Thermographic";
+const LOW_LIGHT_ID = "sra2LowLight";
+const SETTING_SCENERY = "thermographicScenery";
+const CUTOUT_REASON = "heat";
+const VISION_FIELDS = {
+  thermographic: "thermographicVision",
+  lowLight: "lowLightVision"
+};
+const VISION_FEAT_TYPES = ["trait", "cyberware", "equipment", "power", "adept-power"];
+const WARM_ACTOR_TYPES = ["character", "vehicle"];
+const TOTAL_DARKNESS = 1;
+const SCENERY_LOOK = { color: "#4050ff", attenuation: 0, brightness: -0.6, saturation: -1, contrast: 0.3 };
+const LOW_LIGHT_LOOK = { color: null, attenuation: 0, saturation: -1, contrast: 0 };
+const LOW_LIGHT_BRIGHTNESS = [0, -0.5];
+const HEAT_FILTER_PADDING = 20;
+const HEAT_ANIMATION_SPEED = 1.5;
+function hasEnhancedVision(actor, vision) {
+  const field = VISION_FIELDS[vision];
+  return (actor?.items ?? []).some((i) => {
+    if (i.system?.[field] !== true) return false;
+    if (i.type === "metatype") return true;
+    return i.type === "feat" && VISION_FEAT_TYPES.includes(i.system.featType) && i.system.active !== false;
+  });
+}
+function hasThermographicVision(actor) {
+  return hasEnhancedVision(actor, "thermographic");
+}
+function hasLowLightVision(actor) {
+  return hasEnhancedVision(actor, "lowLight");
+}
+function hasHeatSignature(token) {
+  const actor = token?.actor;
+  if (!actor || !WARM_ACTOR_TYPES.includes(actor.type)) return false;
+  return !isAstralFormToken(token);
+}
+function seesHeat(token) {
+  return hasThermographicVision(token?.actor) && !isAstralFormToken(token);
+}
+function seesInLowLight(token) {
+  return hasLowLightVision(token?.actor) && !isAstralFormToken(token);
+}
+function darknessLevel() {
+  const level = Number(canvas?.environment?.darknessLevel ?? canvas?.scene?.environment?.darknessLevel ?? 0);
+  return Number.isFinite(level) ? Math.min(1, Math.max(0, level)) : 0;
+}
+function hasAmbientLight() {
+  return darknessLevel() < TOTAL_DARKNESS;
+}
+function showsScenery() {
+  try {
+    return game.settings?.get(SYSTEM_ID, SETTING_SCENERY) !== false;
+  } catch (err) {
+    return true;
+  }
+}
+function getInnateSight(token) {
+  if ((token?.document?.sight?.visionMode ?? "basic") !== "basic") return null;
+  const lowLight = seesInLowLight(token);
+  if (lowLight && hasAmbientLight()) return "lowLight";
+  if (seesHeat(token) && showsScenery()) return "thermographic";
+  return lowLight ? "lowLight" : null;
+}
+function seesSceneryInTheDark(token) {
+  const sight = getInnateSight(token);
+  return sight === "thermographic" || sight === "lowLight" && hasAmbientLight();
+}
+const HEAT_FRAGMENT = `
+precision mediump float;
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+uniform vec4 inputSize;
+uniform vec4 inputClamp;
+uniform float time;
+
+const float PADDING = ${HEAT_FILTER_PADDING}.0;
+const float PI = 3.14159265359;
+const float DIST = 6.0;
+const float ANGLES = 10.0;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float inside(vec2 uv) {
+  return step(3.5, step(inputClamp.x, uv.x) + step(inputClamp.y, uv.y) + step(uv.x, inputClamp.z) + step(uv.y, inputClamp.w));
+}
+float shapeAlpha(vec2 uv) {
+  return texture2D(uSampler, uv).a * inside(uv);
+}
+
+// Thermal camera palette, from the coolest to the hottest
+vec3 heatColor(float t) {
+  vec3 c = mix(vec3(0.18, 0.03, 0.42), vec3(0.74, 0.06, 0.5), smoothstep(0.0, 0.25, t));
+  c = mix(c, vec3(0.96, 0.2, 0.12), smoothstep(0.2, 0.45, t));
+  c = mix(c, vec3(1.0, 0.56, 0.06), smoothstep(0.4, 0.65, t));
+  c = mix(c, vec3(1.0, 0.9, 0.32), smoothstep(0.6, 0.85, t));
+  return mix(c, vec3(1.0, 1.0, 0.9), smoothstep(0.85, 1.0, t));
+}
+
+void main(void) {
+  // Work at the scale of the token, whatever its size on screen: the filter
+  // area is the token plus the padding of the filter on each side
+  float size = max(16.0, min(inputSize.x, inputSize.y) - 2.0 * PADDING);
+  vec2 px = inputSize.zw * min(size / 64.0, 2.0);
+  vec2 uv = vTextureCoord;
+  vec4 src = texture2D(uSampler, uv) * inside(uv);
+
+  // How much of the shape lies around this pixel (1 deep inside, 0 far away)
+  float near = 0.0;
+  for (float i = 0.0; i < ANGLES; i++) {
+    float angle = i * 2.0 * PI / ANGLES;
+    vec2 dir = vec2(cos(angle), sin(angle)) * px * 1.5;
+    for (float d = 1.0; d <= DIST; d++) {
+      near += (DIST - d + 1.0) * smoothstep(0.5, 1.0, shapeAlpha(uv + dir * d));
+    }
+  }
+  near /= ANGLES * DIST * (DIST + 1.0) / 2.0;
+
+  // Hottest at the core of the body, cooler towards its outline; the lines
+  // of the drawing show as differences of temperature, and the warmth
+  // shimmers slowly
+  vec3 rgb = src.a > 0.0 ? src.rgb / src.a : vec3(0.0);
+  float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
+  vec2 np = vTextureCoord * inputSize.xy / (size / 6.0);
+  float shimmer = noise(np * 0.6 + vec2(time * 0.15, -time * 0.1));
+  float heat = 0.33 + 0.52 * smoothstep(0.5, 1.0, near) + 0.3 * (lum - 0.5) + 0.12 * (shimmer - 0.5);
+  vec3 body = heatColor(clamp(heat, 0.0, 1.0));
+
+  // Warm air around the shape
+  float halo = near * (1.0 - smoothstep(0.35, 1.0, src.a)) * 0.9;
+  halo = min(1.0 - src.a, halo);
+
+  gl_FragColor = vec4(body * src.a, src.a) + vec4(heatColor(0.1) * halo, halo);
+}`;
+let heatFilter = null;
+function getHeatFilter() {
+  if (heatFilter) return heatFilter;
+  class HeatSignatureFilter extends PIXI.Filter {
+    constructor() {
+      super(ASTRAL_AURA_VERTEX, HEAT_FRAGMENT, { time: 0 });
+      this.padding = HEAT_FILTER_PADDING;
+    }
+    apply(filterManager, input, output, clearMode) {
+      const uniforms = this.uniforms;
+      uniforms.time = canvas.photosensitiveMode ? 0 : canvas.app.ticker.lastTime / 1e3 * HEAT_ANIMATION_SPEED % 3600;
+      filterManager.applyFilter(this, input, output, clearMode);
+    }
+  }
+  heatFilter = new HeatSignatureFilter();
+  return heatFilter;
+}
+function showsAsHeat(token) {
+  return !!heatFilter && token.visible && token.detectionFilter === heatFilter;
+}
+const INNATE_DETECTIONS = [
+  { id: LOW_LIGHT_ID, sees: seesInLowLight },
+  { id: THERMOGRAPHIC_ID, sees: seesHeat }
+];
+function viewerSources(condition) {
+  return canvas.effects?.visionSources?.filter((source) => source.active && condition(source.object)) ?? [];
+}
+function failedVisibilityTestOnly(token) {
+  if (!canvas.visibility?.tokenVision) return false;
+  if (token.isPreview || token._preview?._previewType === "config") return false;
+  if (token.document.hidden && !game.user?.isGM) return false;
+  if (token.layer?.active && token.document.visible && ui.placeables?.isEntryVisible(token) === false) return false;
+  return true;
+}
+function getInnateDetection(target) {
+  let config = null;
+  for (const { id, sees } of INNATE_DETECTIONS) {
+    const mode = CONFIG.Canvas.detectionModes[id];
+    if (!mode) continue;
+    const sources = viewerSources((viewer) => sees(viewer) && !(id in (viewer.document?.detectionModes ?? {})));
+    if (sources.length === 0) continue;
+    config ??= canvas.visibility._createVisibilityTestConfig(
+      target.document.getVisibilityTestPoints(),
+      { tolerance: 0, object: target }
+    );
+    const settings = { id, enabled: true, range: Infinity };
+    if (sources.some((source) => mode.testVisibility(source, settings, config))) return mode;
+  }
+  return null;
+}
+function registerEnhancedVisionCanvasClasses() {
+  const { DetectionMode, VisionMode } = foundry.canvas.perception;
+  class ThermographicDetectionMode extends DetectionMode {
+    static getDetectionFilter() {
+      return getHeatFilter();
+    }
+    _canDetect(visionSource, target, level) {
+      if (!super._canDetect(visionSource, target, level)) return false;
+      return hasHeatSignature(target);
+    }
+  }
+  CONFIG.Canvas.detectionModes[THERMOGRAPHIC_ID] = new ThermographicDetectionMode({
+    id: THERMOGRAPHIC_ID,
+    label: "SRA2.VISION.THERMOGRAPHIC",
+    type: DetectionMode.DETECTION_TYPES.SIGHT
+  });
+  class LowLightDetectionMode extends DetectionMode {
+    _canDetect(visionSource, target, level) {
+      return hasAmbientLight() && super._canDetect(visionSource, target, level);
+    }
+  }
+  CONFIG.Canvas.detectionModes[LOW_LIGHT_ID] = new LowLightDetectionMode({
+    id: LOW_LIGHT_ID,
+    label: "SRA2.VISION.LOW_LIGHT",
+    type: DetectionMode.DETECTION_TYPES.SIGHT
+  });
+  CONFIG.Canvas.visionModes[THERMOGRAPHIC_ID] = new VisionMode({
+    id: THERMOGRAPHIC_ID,
+    label: "SRA2.VISION.THERMOGRAPHIC",
+    lighting: {
+      background: { visibility: VisionMode.LIGHTING_VISIBILITY.REQUIRED }
+    },
+    vision: {
+      darkness: { adaptive: false },
+      defaults: SCENERY_LOOK
+    }
+  });
+  CONFIG.Canvas.visionModes[LOW_LIGHT_ID] = new VisionMode({
+    id: LOW_LIGHT_ID,
+    label: "SRA2.VISION.LOW_LIGHT",
+    lighting: {
+      levels: { [VisionMode.LIGHTING_LEVELS.DIM]: VisionMode.LIGHTING_LEVELS.BRIGHT },
+      background: { visibility: VisionMode.LIGHTING_VISIBILITY.REQUIRED }
+    },
+    vision: {
+      darkness: { adaptive: false },
+      defaults: { ...LOW_LIGHT_LOOK, color: void 0, brightness: LOW_LIGHT_BRIGHTNESS[0] }
+    }
+  });
+  const BaseToken = CONFIG.Token.objectClass;
+  class EnhancedVisionToken extends BaseToken {
+    get isVisible() {
+      const visible = super.isVisible;
+      if (visible || !failedVisibilityTestOnly(this)) return visible;
+      const mode = getInnateDetection(this);
+      if (!mode) return false;
+      this.detectionFilter = mode.constructor.getDetectionFilter() ?? null;
+      return true;
+    }
+    _getVisionSourceData() {
+      const data = super._getVisionSourceData();
+      const sight = getInnateSight(this);
+      if (!sight) return data;
+      const reach = Math.max(data.radius ?? 0, canvas.dimensions.maxR);
+      if (sight === "thermographic") return { ...data, ...SCENERY_LOOK, visionMode: THERMOGRAPHIC_ID, radius: reach };
+      const [bright, dark] = LOW_LIGHT_BRIGHTNESS;
+      return {
+        ...data,
+        ...LOW_LIGHT_LOOK,
+        brightness: bright + (dark - bright) * darknessLevel(),
+        visionMode: LOW_LIGHT_ID,
+        // Nothing to amplify in total darkness
+        radius: hasAmbientLight() ? reach : data.radius
+      };
+    }
+  }
+  CONFIG.Token.objectClass = EnhancedVisionToken;
+  const BaseDoorControl = CONFIG.Canvas.doorControlClass;
+  class EnhancedVisionDoorControl extends BaseDoorControl {
+    get isVisible() {
+      if (super.isVisible) return true;
+      const wall = this.wall;
+      if (wall.document.door === CONST.WALL_DOOR_TYPES.SECRET && !game.user?.isGM) return false;
+      const sources = viewerSources(seesSceneryInTheDark);
+      if (sources.length === 0) return false;
+      const ray = wall.toRay();
+      const [x, y] = wall.midpoint;
+      const [dx, dy] = [-ray.dy, ray.dx];
+      const t = 3 / (Math.abs(dx) + Math.abs(dy));
+      const points = [{ x: x + t * dx, y: y + t * dy }, { x: x - t * dx, y: y - t * dy }];
+      return points.some((p) => sources.some((source) => source.shape?.contains(p.x, p.y)));
+    }
+  }
+  CONFIG.Canvas.doorControlClass = EnhancedVisionDoorControl;
+}
+function refreshEnhancedVision() {
+  if (!canvas?.ready) return;
+  for (const token of canvas.tokens.placeables) {
+    token.initializeVisionSource();
+    token.renderFlags.set({ refreshVisibility: true });
+  }
+  canvas.perception.update({ refreshVision: true });
+}
+function registerEnhancedVisionSettings() {
+  game.settings.register(SYSTEM_ID, SETTING_SCENERY, {
+    name: "SRA2.SETTINGS.THERMOGRAPHIC_SCENERY.TITLE",
+    hint: "SRA2.SETTINGS.THERMOGRAPHIC_SCENERY.DESC",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => refreshEnhancedVision()
+  });
+}
+function registerEnhancedVisionHooks() {
+  Hooks.on("refreshToken", (token, flags) => {
+    if (!flags?.refreshVisibility && !flags?.refreshMesh) return;
+    requestCutout(token, CUTOUT_REASON, showsAsHeat(token));
+  });
+  const onItemChange = (item) => {
+    if (item.parent?.documentName !== "Actor") return;
+    if (item.type === "metatype" || item.type === "feat") refreshEnhancedVision();
+  };
+  Hooks.on("createItem", onItemChange);
+  Hooks.on("updateItem", onItemChange);
+  Hooks.on("deleteItem", onItemChange);
+  let lastDarkness = null;
+  const scheduleRefresh = debounceWithMaxWait(() => refreshEnhancedVision(), 100, 500);
+  Hooks.on("initializeCanvasEnvironment", () => {
+    const darkness = darknessLevel();
+    if (darkness === lastDarkness) return;
+    lastDarkness = darkness;
+    if (canvas?.ready && canvas.tokens?.placeables.some((token) => token.vision && seesInLowLight(token))) scheduleRefresh();
+  });
+}
 function isPackForActiveLanguage(pack) {
   const lang = game.i18n?.lang || "en";
   const collection = pack.collection || "";
@@ -12059,6 +12412,7 @@ class FeatSheet extends ItemSheet {
     context.system = this.item.system;
     context.isGM = game.user?.isGM ?? false;
     context.activeSection = this._activeSection;
+    context.canGrantVision = VISION_FEAT_TYPES.includes(context.system.featType);
     context.finalDamageValue = this._calculateFinalDamageValue();
     context.cyberdeckDamageThresholds = this._calculateCyberdeckDamageThresholds();
     context.rrEntries = [];
@@ -23979,6 +24333,113 @@ class Migration_14_5_0 extends Migration {
     console.log(`SRA2 | Migration 14.5.0 complete — ${total} feat(s) flagged`);
   }
 }
+const VISION_METATYPE_NAMES = {
+  thermographicVision: [
+    "Troll",
+    "Trollin",
+    "Тролль",
+    "Nain",
+    "Naine",
+    "Dwarf",
+    "Zwerg",
+    "Zwergin",
+    "Дварф",
+    "Дворф",
+    "Гном"
+  ],
+  lowLightVision: [
+    "Elfe",
+    "Elf",
+    "Elfin",
+    "Эльф",
+    "Ork",
+    "Orc",
+    "Orque",
+    "Orkin",
+    "Орк"
+  ]
+};
+class Migration_14_6_0 extends Migration {
+  get code() {
+    return "migration-14.6.0";
+  }
+  get version() {
+    return "14.6.0";
+  }
+  _normalize(text) {
+    if (!text) return "";
+    return text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+  }
+  _matches(name, names) {
+    const normalized = this._normalize(name);
+    return names.some((n) => this._normalize(n) === normalized);
+  }
+  /** Metatype updates: check the vision matching the metatype's name */
+  _computeMetatypeUpdates(items) {
+    const updates = [];
+    for (const item of items) {
+      if (item.type !== "metatype") continue;
+      if (item.system?.thermographicVision || item.system?.lowLightVision) continue;
+      for (const [field, names] of Object.entries(VISION_METATYPE_NAMES)) {
+        if (!this._matches(item.name, names)) continue;
+        updates.push({ _id: item.id, [`system.${field}`]: true });
+        break;
+      }
+    }
+    return updates;
+  }
+  async _migrateEmbedded(owner, label) {
+    const updates = this._computeMetatypeUpdates(owner.items);
+    if (updates.length > 0) {
+      await owner.updateEmbeddedDocuments("Item", updates);
+      console.log(`SRA2 | Migration 14.6.0: enhanced vision given to ${label}`);
+    }
+    return updates.length;
+  }
+  async migrate() {
+    console.log("SRA2 | Starting migration 14.6.0: thermographic and low-light vision of metatypes");
+    let total = 0;
+    for (const actor of game.actors) {
+      total += await this._migrateEmbedded(actor, `actor "${actor.name}"`);
+    }
+    for (const scene of game.scenes) {
+      for (const token of scene.tokens) {
+        if (token.actorLink) continue;
+        try {
+          if (token.actor) total += await this._migrateEmbedded(token.actor, `token "${token.name}" (scene "${scene.name}")`);
+        } catch (e) {
+          console.warn(`SRA2 | Migration 14.6.0: failed on token "${token.name}" (scene "${scene.name}")`, e);
+        }
+      }
+    }
+    const worldUpdates = this._computeMetatypeUpdates(game.items);
+    if (worldUpdates.length > 0) await Item.updateDocuments(worldUpdates);
+    total += worldUpdates.length;
+    for (const pack of game.packs) {
+      if (pack.metadata?.packageType !== "world") continue;
+      if (pack.documentName !== "Item" && pack.documentName !== "Actor") continue;
+      const wasLocked = pack.locked;
+      if (wasLocked) await pack.configure({ locked: false });
+      try {
+        const documents2 = await pack.getDocuments();
+        if (pack.documentName === "Actor") {
+          for (const actor of documents2) {
+            total += await this._migrateEmbedded(actor, `compendium actor "${actor.name}"`);
+          }
+        } else {
+          const packUpdates = this._computeMetatypeUpdates(documents2);
+          if (packUpdates.length > 0) await Item.updateDocuments(packUpdates, { pack: pack.collection });
+          total += packUpdates.length;
+        }
+      } catch (e) {
+        console.warn(`SRA2 | Migration 14.6.0: failed on pack "${pack.title}"`, e);
+      } finally {
+        if (wasLocked) await pack.configure({ locked: true });
+      }
+    }
+    console.log(`SRA2 | Migration 14.6.0 complete — ${total} metatype(s) updated`);
+  }
+}
 const GEMINI_SETTING = "geminiApiKey";
 function isGeminiConfigured() {
   try {
@@ -24485,6 +24946,9 @@ class SRA2System {
     registerAstralSettings();
     registerAstralCanvasClasses();
     registerAstralVisionHooks();
+    registerEnhancedVisionSettings();
+    registerEnhancedVisionCanvasClasses();
+    registerEnhancedVisionHooks();
     this.registerGroupAnarchySetting();
     this.registerGeminiSetting();
     setSidebarIcons();
@@ -24525,6 +24989,7 @@ class SRA2System {
       declareMigration(new Migration_13_4_5());
       declareMigration(new Migration_14_4_2());
       declareMigration(new Migration_14_5_0());
+      declareMigration(new Migration_14_6_0());
     });
   }
   registerDataModels() {
