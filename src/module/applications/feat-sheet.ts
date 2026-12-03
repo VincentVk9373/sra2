@@ -2,6 +2,7 @@ import * as SheetHelpers from '../helpers/sheet-helpers.js';
 import { WEAPON_TYPES } from '../models/item-feat.js';
 import * as ItemSearch from '../../../item-search.js';
 import { DELAYS } from '../config/constants.js';
+import { VISION_FEAT_TYPES } from '../canvas/enhanced-vision.js';
 
 /**
  * Check if a compendium pack matches the active language
@@ -60,6 +61,9 @@ export class FeatSheet extends ItemSheet {
 
     // Pass the active section to the template
     context.activeSection = this._activeSection;
+
+    // Feat types that can grant an enhanced vision show its checkboxes
+    context.canGrantVision = VISION_FEAT_TYPES.includes(context.system.featType);
     
     // Calculate final damage value
     context.finalDamageValue = this._calculateFinalDamageValue();

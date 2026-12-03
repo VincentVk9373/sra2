@@ -712,6 +712,17 @@ export class FeatDataModel extends foundry.abstract.TypeDataModel<any, Item> {
         initial: false,
         label: "SRA2.FEATS.AWAKENED.ASTRAL_BEING"
       }),
+      // Enhanced vision granted by the feat (cybereyes, goggles, trait, power)
+      thermographicVision: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.VISION.THERMOGRAPHIC"
+      }),
+      lowLightVision: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.VISION.LOW_LIGHT"
+      }),
       sorcery: new fields.BooleanField({
         required: true,
         initial: false,

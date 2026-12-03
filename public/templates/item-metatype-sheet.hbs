@@ -51,6 +51,22 @@
       <p class="field-hint">{{localize "SRA2.METATYPES.ANARCHY_BONUS_HINT"}}</p>
     </div>
 
+    <!-- Vision -->
+    <div class="form-group checkbox-group">
+      <label>
+        <input type="checkbox" name="system.thermographicVision" {{checked system.thermographicVision}} />
+        {{localize "SRA2.VISION.THERMOGRAPHIC"}}
+      </label>
+      <p class="field-hint">{{localize "SRA2.VISION.THERMOGRAPHIC_HINT"}}</p>
+    </div>
+    <div class="form-group checkbox-group">
+      <label>
+        <input type="checkbox" name="system.lowLightVision" {{checked system.lowLightVision}} />
+        {{localize "SRA2.VISION.LOW_LIGHT"}}
+      </label>
+      <p class="field-hint">{{localize "SRA2.VISION.LOW_LIGHT_HINT"}}</p>
+    </div>
+
     <!-- Description -->
     <div class="form-group">
       <label>{{localize "SRA2.METATYPES.DESCRIPTION"}}</label>

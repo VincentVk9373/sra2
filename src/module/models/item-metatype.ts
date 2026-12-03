@@ -64,6 +64,18 @@ export class MetatypeDataModel extends foundry.abstract.TypeDataModel<any, Item>
         integer: true,
         label: "SRA2.METATYPES.ANARCHY_BONUS"
       }),
+      // Sees heat: warm tokens and the scenery in the dark (trolls, dwarves)
+      thermographicVision: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.VISION.THERMOGRAPHIC"
+      }),
+      // Amplifies light: sees in the dark unless the scene is in total darkness (elves, orks)
+      lowLightVision: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.VISION.LOW_LIGHT"
+      }),
       reference: new fields.StringField({
         required: false,
         initial: "",
