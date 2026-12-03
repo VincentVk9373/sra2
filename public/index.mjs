@@ -6544,7 +6544,7 @@ async function createRollChatMessage(attacker, defenders, attackerToken, rollDat
   await ChatMessage.create(messageData);
   if (rollResult.isReroll) return;
   if (rollResult.complication !== "none") {
-    whisperComplicationSuggestions(rollData, rollResult);
+    requestComplicationSuggestions(rollData, rollResult.complication);
   }
   await handleDrain(attacker, rollData, rollResult);
 }
@@ -6681,7 +6681,35 @@ async function handleDrain(actor, rollData, rollResult) {
       </div>`);
   }
 }
-async function whisperComplicationSuggestions(rollData, rollResult) {
+const COMPLICATION_SUGGESTIONS_REQUEST = "complicationSuggestions";
+const COMPLICATION_LEVELS = ["minor", "critical", "disaster"];
+function requestComplicationSuggestions(rollData, complication) {
+  if (game.user?.isGM) {
+    whisperComplicationSuggestions(rollData, complication);
+    return;
+  }
+  game.socket?.emit(SYSTEM$1.SOCKET, {
+    type: COMPLICATION_SUGGESTIONS_REQUEST,
+    rollData: {
+      skillSlug: rollData.skillSlug,
+      skillName: rollData.skillName,
+      linkedAttackSkill: rollData.linkedAttackSkill,
+      linkedAttackSpecialization: rollData.linkedAttackSpecialization,
+      specName: rollData.specName,
+      itemName: rollData.itemName
+    },
+    complication
+  });
+}
+function registerComplicationSuggestionsSocket() {
+  game.socket?.on(SYSTEM$1.SOCKET, (data) => {
+    if (data?.type !== COMPLICATION_SUGGESTIONS_REQUEST) return;
+    if (!game.users?.activeGM?.isSelf) return;
+    whisperComplicationSuggestions(data.rollData ?? {}, data.complication);
+  });
+}
+async function whisperComplicationSuggestions(rollData, level) {
+  if (!game.user?.isGM || !COMPLICATION_LEVELS.includes(level)) return;
   const gmUsers = game.users?.filter((u) => u.isGM)?.map((u) => u.id) || [];
   if (gmUsers.length === 0) return;
   try {
@@ -6735,7 +6763,6 @@ async function whisperComplicationSuggestions(rollData, rollResult) {
     }
     const table = COMPLICATIONS[lookupKey] || COMPLICATIONS[skillSlug] || COMPLICATIONS["default"];
     if (!table) return;
-    const level = rollResult.complication;
     const entries = table[level];
     if (!entries) return;
     const isEn = game.i18n?.lang !== "fr";
@@ -6761,7 +6788,7 @@ async function whisperComplicationSuggestions(rollData, rollResult) {
     };
     const color = colors[level] || "#ffc107";
     const label = isEn ? labels[level]?.en : labels[level]?.fr;
-    const skillName = rollData.itemName || rollData.skillName || lookupKey;
+    const skillName = foundry.utils.escapeHTML(String(rollData.itemName || rollData.skillName || lookupKey));
     const content = `
 <div style="border-left:3px solid ${color};padding:6px 10px;background:rgba(0,0,0,0.3);border-radius:4px;font-size:0.9em;">
   <div style="color:${color};font-weight:bold;margin-bottom:4px;">
@@ -6801,7 +6828,9 @@ const DiceRoller = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.definePr
   getRRSourcesForActor,
   getRiskDiceByRR,
   getSuccessThreshold,
-  handleRollRequest
+  handleRollRequest,
+  registerComplicationSuggestionsSocket,
+  requestComplicationSuggestions
 }, Symbol.toStringTag, { value: "Module" }));
 function fillFirstEmptyBox(boxes) {
   for (let i = 0; i < boxes.length; i++) {
@@ -26313,6 +26342,7 @@ class SRA2System {
     this.applyTheme();
     AnarchyCounter.instance.render(true);
     this.setupNPCGeneratorButton();
+    registerComplicationSuggestionsSocket();
     await this.buildSkillSlugCache();
     const migrations = new Migrations();
     await migrations.migrate();

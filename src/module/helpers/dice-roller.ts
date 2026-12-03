@@ -15,6 +15,7 @@ import { RR_MAX, SUCCESS_THRESHOLDS, RISK_DICE_SUCCESS_MULTIPLIER, SKILL_SLUGS }
 import { resolveTokenUuid, resolveActorUuid, loadCombatantFromFlags } from './actor-uuid-resolver.js';
 import { RollDialog } from '../applications/roll-dialog.js';
 import { buildNormalAppearance, buildRiskAppearance } from './dice-so-nice.js';
+import { SYSTEM } from '../config/system.js';
 
 /**
  * Parse a damage value string to a safe numeric value.
@@ -1069,9 +1070,9 @@ async function createRollChatMessage(
   // when the original roll was resolved, so they must not be applied again.
   if (rollResult.isReroll) return;
 
-  // Whisper complication suggestions to GM if applicable
+  // Complication suggestions for the GM, if applicable
   if (rollResult.complication !== 'none') {
-    whisperComplicationSuggestions(rollData, rollResult);
+    requestComplicationSuggestions(rollData, rollResult.complication);
   }
 
   // Handle drain for Sorcery and Conjuration tests
@@ -1251,10 +1252,59 @@ async function handleDrain(
   }
 }
 
+/** What the complication suggestions read from a roll */
+type ComplicationSuggestionsRoll = Pick<RollRequestData,
+  'skillSlug' | 'skillName' | 'linkedAttackSkill' | 'linkedAttackSpecialization' | 'specName' | 'itemName'>;
+
+const COMPLICATION_SUGGESTIONS_REQUEST = 'complicationSuggestions';
+const COMPLICATION_LEVELS = ['minor', 'critical', 'disaster'];
+
 /**
- * Whisper complication suggestions to the GM based on the skill used and complication level
+ * Complication suggestions are for the GM only. Foundry always shows a
+ * whisper to its author, so a player's client never creates that message: it
+ * asks the active GM's client to do it. Without a GM online, nothing is posted.
  */
-async function whisperComplicationSuggestions(rollData: RollRequestData, rollResult: RollResult): Promise<void> {
+export function requestComplicationSuggestions(
+  rollData: ComplicationSuggestionsRoll,
+  complication: RollResult['complication']
+): void {
+  if (game.user?.isGM) {
+    whisperComplicationSuggestions(rollData, complication);
+    return;
+  }
+  (game.socket as any)?.emit(SYSTEM.SOCKET, {
+    type: COMPLICATION_SUGGESTIONS_REQUEST,
+    rollData: {
+      skillSlug: rollData.skillSlug,
+      skillName: rollData.skillName,
+      linkedAttackSkill: rollData.linkedAttackSkill,
+      linkedAttackSpecialization: rollData.linkedAttackSpecialization,
+      specName: rollData.specName,
+      itemName: rollData.itemName,
+    },
+    complication,
+  });
+}
+
+/** The active GM's client answers the players' requests for complication suggestions */
+export function registerComplicationSuggestionsSocket(): void {
+  (game.socket as any)?.on(SYSTEM.SOCKET, (data: any) => {
+    if (data?.type !== COMPLICATION_SUGGESTIONS_REQUEST) return;
+    if (!(game.users as any)?.activeGM?.isSelf) return;
+    whisperComplicationSuggestions(data.rollData ?? {}, data.complication);
+  });
+}
+
+/**
+ * Whisper complication suggestions to the GM based on the skill used and complication level.
+ * Runs on a GM's client only: see requestComplicationSuggestions.
+ */
+async function whisperComplicationSuggestions(
+  rollData: ComplicationSuggestionsRoll,
+  level: RollResult['complication']
+): Promise<void> {
+  if (!game.user?.isGM || !COMPLICATION_LEVELS.includes(level)) return;
+
   // Only whisper to GM
   const gmUsers = (game.users as any)?.filter((u: any) => u.isGM)?.map((u: any) => u.id) || [];
   if (gmUsers.length === 0) return;
@@ -1314,7 +1364,6 @@ async function whisperComplicationSuggestions(rollData: RollRequestData, rollRes
     const table = COMPLICATIONS[lookupKey] || COMPLICATIONS[skillSlug] || COMPLICATIONS['default'];
     if (!table) return;
 
-    const level = rollResult.complication;
     const entries = table[level as keyof typeof table];
     if (!entries) return;
 
@@ -1345,7 +1394,8 @@ async function whisperComplicationSuggestions(rollData: RollRequestData, rollRes
 
     const color = colors[level] || '#ffc107';
     const label = isEn ? labels[level]?.en : labels[level]?.fr;
-    const skillName = rollData.itemName || rollData.skillName || lookupKey;
+    // These names may come from another client: no markup in the GM's chat
+    const skillName = foundry.utils.escapeHTML(String(rollData.itemName || rollData.skillName || lookupKey));
 
     const content = `
 <div style="border-left:3px solid ${color};padding:6px 10px;background:rgba(0,0,0,0.3);border-radius:4px;font-size:0.9em;">

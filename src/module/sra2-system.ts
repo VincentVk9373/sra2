@@ -1978,6 +1978,9 @@ export class SRA2System {
     // Add NPC Generator button to Actors sidebar (GM only)
     this.setupNPCGeneratorButton();
 
+    // The active GM's client posts the complication suggestions of players' rolls
+    DiceRoller.registerComplicationSuggestionsSocket();
+
     // Build skill slug → name cache from compendiums (for resolving slugs to localized names)
     await this.buildSkillSlugCache();
 
