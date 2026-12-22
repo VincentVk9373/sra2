@@ -1096,12 +1096,12 @@ function buildFeatItem(template: FeatTemplate, sortIndex: number, compendiumItem
   } else if (vdMode === "attribute") {
     const attr = template.vdAttribute ?? "strength";
     const bonus = template.vdBonus ?? 0;
-    const strLabel = getLang() === 'fr' ? 'FOR' : 'STR';
+    // Stored code, not a label: the damage parsers read "FOR" in every
+    // language, and the lowercase attribute key for the other attributes.
     if (attr === "strength") {
-      damageValue = bonus === 0 ? strLabel : `${strLabel}+${bonus}`;
+      damageValue = bonus === 0 ? 'FOR' : `FOR+${bonus}`;
     } else {
-      damageValue =
-        bonus === 0 ? attr.toUpperCase() : `${attr.toUpperCase()}+${bonus}`;
+      damageValue = `${attr}+${bonus}`;
     }
   }
 
