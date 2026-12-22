@@ -149,12 +149,28 @@ export type VehicleStats = {
 export const VEHICLE_TYPES: Record<VehicleType, VehicleStats> = vehicleTypesData as Record<VehicleType, VehicleStats>;
 
 /**
+ * Repair the damage values the NPC generator used to store outside French:
+ * "STR+1" (or "AGILITY+1") instead of "FOR+1" ("agility+1"). The damage
+ * parsers do not know those codes and counted the attribute as 0.
+ */
+export function normalizeDamageValue(value: string): string {
+  const match = /^(STR|AGILITY|WILLPOWER|LOGIC|CHARISMA)(\+\d+)?$/.exec(value);
+  if (!match) return value;
+  const [, code, bonus] = match;
+  if (code === 'STR') return `FOR${bonus ?? ''}`;
+  return `${code!.toLowerCase()}${bonus ?? '+0'}`;
+}
+
+/**
  * Data model for Feat items
  */
 export class FeatDataModel extends foundry.abstract.TypeDataModel<any, Item> {
   static override migrateData(source: any): any {
     if (source.featType === 'vehicle') {
       source.featType = 'equipment';
+    }
+    if (typeof source?.damageValue === 'string') {
+      source.damageValue = normalizeDamageValue(source.damageValue);
     }
     return super.migrateData(source);
   }
