@@ -1145,6 +1145,10 @@
             "REMOVE": "Retirer 1 point d'Anarchy",
             "GM_ONLY": "Seul le MJ peut modifier l'Anarchy du groupe"
         },
+        "DICE_SO_NICE": {
+            "NORMAL": "SRA2 - Dés normaux",
+            "RISK": "SRA2 - Dés de risque"
+        },
         "ROLL_DIALOG": {
             "TITLE": "Jet de Dés",
             "ACTION": "Action",

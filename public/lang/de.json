@@ -1145,6 +1145,10 @@
             "REMOVE": "1 Edge entfernen",
             "GM_ONLY": "Nur der Spielleiter kann das Gruppen-Edge ändern"
         },
+        "DICE_SO_NICE": {
+            "NORMAL": "SRA2 - Normale Würfel",
+            "RISK": "SRA2 - Risikowürfel"
+        },
         "ROLL_DIALOG": {
             "TITLE": "Würfelprobe",
             "ACTION": "Aktion",

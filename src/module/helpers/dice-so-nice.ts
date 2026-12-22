@@ -13,6 +13,9 @@ export const SRA2_RISK_COLORSET   = 'sra2-risk';
 /**
  * Register Dice So Nice custom colorsets and dice presets for SRA2.
  * Called from the diceSoNiceReady hook.
+ *
+ * The colorset descriptions are shown in Dice So Nice's settings, so they are
+ * localized. That hook fires after i18n is ready, so it is safe to do here.
  */
 export function registerDiceSoNice(dice3d: any): void {
   dice3d.addSystem({ id: SYSTEM_NAME, name: SYSTEM_DESCRIPTION }, 'preferred');
@@ -20,7 +23,7 @@ export function registerDiceSoNice(dice3d: any): void {
   // Normal dice: dark purple
   dice3d.addColorset({
     name: SRA2_NORMAL_COLORSET,
-    description: 'SRA2 - Normal dice',
+    description: game.i18n!.localize('SRA2.DICE_SO_NICE.NORMAL'),
     category: SYSTEM_DESCRIPTION,
     foreground: '#faecd1',
     background: '#2a0a3a',
@@ -33,7 +36,7 @@ export function registerDiceSoNice(dice3d: any): void {
   // Risk dice: black/fire
   dice3d.addColorset({
     name: SRA2_RISK_COLORSET,
-    description: 'SRA2 - Risk dice',
+    description: game.i18n!.localize('SRA2.DICE_SO_NICE.RISK'),
     category: SYSTEM_DESCRIPTION,
     foreground: '#faecd1',
     background: '#040101',
