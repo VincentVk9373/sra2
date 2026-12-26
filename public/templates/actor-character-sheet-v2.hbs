@@ -50,6 +50,12 @@
                         </label>
                         {{/each}}
                     </div>
+                    {{#if showIgnoreSevereWound}}
+                    <a class="ignore-severe-wound-toggle {{#if ignoreSevereWound}}active{{/if}}" data-action="toggle-ignore-severe-wound"
+                        title="{{#if ignoreSevereWound}}{{localize 'SRA2.DAMAGE.IGNORE_SEVERE_WOUND_ON'}}{{else}}{{localize 'SRA2.DAMAGE.IGNORE_SEVERE_WOUND_OFF'}}{{/if}}">
+                        <i class="fas fa-syringe"></i>
+                    </a>
+                    {{/if}}
                 </div>
                 <div class="damage-group incapacitating">
                     <span class="track-label">{{localize "SRA2.DAMAGE.INCAPACITATING"}}</span>
@@ -789,6 +795,9 @@
                                         <div class="context-menu-item" data-action="roll-vehicle-autopilot" data-vehicle-uuid="{{this.uuid}}">
                                             <i class="fas fa-dice-d6"></i> {{localize "SRA2.FEATS.VEHICLE.ROLL_AUTOPILOT_SHORT"}}
                                         </div>
+                                        <div class="context-menu-item" data-action="roll-vehicle-autopilot" data-vehicle-attribute="handling" data-vehicle-uuid="{{this.uuid}}">
+                                            <i class="fas fa-dice-d6"></i> {{localize "SRA2.FEATS.VEHICLE.ROLL_HANDLING_SHORT"}}
+                                        </div>
                                         <div class="context-menu-item" data-action="open-vehicle" data-vehicle-uuid="{{this.uuid}}">
                                             <i class="fas fa-folder-open"></i> {{localize "SRA2.FEATS.VEHICLE.OPEN_SHEET"}}
                                         </div>
@@ -880,6 +889,35 @@
                                 </div>
                             </div>
                             {{/if}}
+                            {{/each}}
+                        </section>
+                    </div>
+                </section>
+                {{/if}}
+                {{#if linkedCreatures.length}}
+                <section class="char-section">
+                    <header>
+                        <div>{{localize "SRA2.CREATURE.SECTION"}}</div>
+                    </header>
+                    <div class="char-section-row">
+                        <section>
+                            {{#each linkedCreatures}}
+                            <div class="row feat-item linked-creature {{#if this.hasSevereDamage}}has-severe-damage{{/if}} {{#if this.isIncapacitating}}is-incapacitating{{/if}}" data-creature-uuid="{{this.uuid}}">
+                                <div class="name-wrapper">
+                                    <div class="name" data-action="show-context-menu" data-creature-uuid="{{this.uuid}}"
+                                        title="{{localize 'SRA2.CREATURE.OPEN_SHEET'}}"><span class="name">{{this.name}}</span>
+                                        {{#if this.stateLabel}}<span class="weapon-stats"><span><i class="fas {{this.stateIcon}}"></i> {{localize this.stateLabel}}</span></span>{{/if}}</div>
+                                    <div class="context-menu" data-creature-uuid="{{this.uuid}}">
+                                        <div class="context-menu-item" data-action="open-creature" data-creature-uuid="{{this.uuid}}">
+                                            <i class="fas fa-folder-open"></i> {{localize "SRA2.CREATURE.OPEN_SHEET"}}
+                                        </div>
+                                        <hr/>
+                                        <div class="context-menu-item delete" data-action="unlink-creature" data-creature-uuid="{{this.uuid}}">
+                                            <i class="fas fa-unlink"></i> {{localize "SRA2.CREATURE.UNLINK"}}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                             {{/each}}
                         </section>
                     </div>

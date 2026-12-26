@@ -1,15 +1,15 @@
-const SYSTEM_ID$1 = "sra2";
+const SYSTEM_ID$2 = "sra2";
 const SYSTEM$1 = {
-  id: SYSTEM_ID$1,
+  id: SYSTEM_ID$2,
   LOG: {
-    HEAD: `${SYSTEM_ID$1} | `
+    HEAD: `${SYSTEM_ID$2} | `
   },
-  SOCKET: `system.${SYSTEM_ID$1}`,
+  SOCKET: `system.${SYSTEM_ID$2}`,
   PATH: {
-    ROOT: `systems/${SYSTEM_ID$1}`,
-    STYLE: `systems/${SYSTEM_ID$1}/style`,
-    TEMPLATES: `systems/${SYSTEM_ID$1}/templates`,
-    ASSETS: `systems/${SYSTEM_ID$1}/assets`
+    ROOT: `systems/${SYSTEM_ID$2}`,
+    STYLE: `systems/${SYSTEM_ID$2}/style`,
+    TEMPLATES: `systems/${SYSTEM_ID$2}/templates`,
+    ASSETS: `systems/${SYSTEM_ID$2}/assets`
   }
 };
 function setSidebarIcons() {
@@ -210,6 +210,12 @@ class CharacterDataModel extends foundry.abstract.TypeDataModel {
           initial: false
         })
       }),
+      // Severe wound ignored for now (Stim patch…): rolls are not forced to disadvantage
+      ignoreSevereWound: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.DAMAGE.IGNORE_SEVERE_WOUND"
+      }),
       anarchySpent: new fields.ArrayField(new fields.BooleanField({
         required: true,
         initial: false
@@ -311,6 +317,15 @@ class CharacterDataModel extends foundry.abstract.TypeDataModel {
         required: true,
         initial: [],
         label: "SRA2.CHARACTER.LINKED_VEHICLES"
+      }),
+      // Linked creature actors (UUIDs): spirits, sprites, companions… played alongside the character
+      linkedCreatures: new fields.ArrayField(new fields.StringField({
+        required: true,
+        initial: ""
+      }), {
+        required: true,
+        initial: [],
+        label: "SRA2.CREATURE.SECTION"
       }),
       reference: new fields.StringField({
         required: false,
@@ -2512,6 +2527,100 @@ class ServerDataModel extends foundry.abstract.TypeDataModel {
     this.firewall = effectiveIndex;
   }
 }
+const DEVICE_TYPES = {
+  camera: { label: "SRA2.DEVICE.TYPES.CAMERA", icon: "fa-video", img: "systems/sra2/icons/devices/camera.svg" },
+  lock: { label: "SRA2.DEVICE.TYPES.LOCK", icon: "fa-lock", img: "systems/sra2/icons/devices/lock.svg" },
+  sensor: { label: "SRA2.DEVICE.TYPES.SENSOR", icon: "fa-satellite-dish", img: "systems/sra2/icons/devices/sensor.svg" },
+  terminal: { label: "SRA2.DEVICE.TYPES.TERMINAL", icon: "fa-desktop", img: "systems/sra2/icons/devices/terminal.svg" },
+  commlink: { label: "SRA2.DEVICE.TYPES.COMMLINK", icon: "fa-mobile-screen", img: "systems/sra2/icons/devices/commlink.svg" },
+  other: { label: "SRA2.DEVICE.TYPES.OTHER", icon: "fa-microchip", img: "systems/sra2/icons/devices/device.svg" }
+};
+const DEVICE_DEFAULT_TYPE = "camera";
+const DEVICE_INDEX_MIN = 1;
+const DEVICE_INDEX_MAX = 12;
+function getDeviceTypeImg(deviceType) {
+  return (DEVICE_TYPES[deviceType] ?? DEVICE_TYPES.other).img;
+}
+function isDefaultDeviceImg(img) {
+  if (!img || img === "icons/svg/mystery-man.svg") return true;
+  return Object.values(DEVICE_TYPES).some((type) => type.img === img);
+}
+function getDeviceDamageThresholds(firewall) {
+  const fw = Math.max(0, Number(firewall) || 0);
+  return { light: fw, severe: fw * 2, incapacitating: fw * 3 };
+}
+class DeviceDataModel extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    const fields = foundry.data.fields;
+    const deviceTypeChoices = {};
+    Object.entries(DEVICE_TYPES).forEach(([key, value]) => {
+      deviceTypeChoices[key] = value.label;
+    });
+    return {
+      deviceType: new fields.StringField({
+        required: true,
+        initial: DEVICE_DEFAULT_TYPE,
+        choices: deviceTypeChoices,
+        label: "SRA2.DEVICE.DEVICE_TYPE"
+      }),
+      index: new fields.NumberField({
+        required: true,
+        initial: 3,
+        min: DEVICE_INDEX_MIN,
+        max: DEVICE_INDEX_MAX,
+        integer: true,
+        label: "SRA2.DEVICE.INDEX"
+      }),
+      // A device that is switched off or has no wireless link cannot be reached from the Matrix
+      connected: new fields.BooleanField({
+        required: true,
+        initial: true,
+        label: "SRA2.DEVICE.CONNECTED"
+      }),
+      reference: new fields.StringField({
+        required: false,
+        initial: "",
+        label: "SRA2.REFERENCE"
+      }),
+      description: new fields.StringField({
+        required: false,
+        initial: "",
+        label: "SRA2.DEVICE.DESCRIPTION"
+      }),
+      gmDescription: new fields.StringField({
+        required: false,
+        initial: "",
+        label: "SRA2.GM_DESCRIPTION"
+      }),
+      damage: new fields.SchemaField({
+        light: new fields.ArrayField(new fields.BooleanField({
+          required: true,
+          initial: false
+        }), {
+          required: true,
+          initial: [false, false]
+        }),
+        severe: new fields.ArrayField(new fields.BooleanField({
+          required: true,
+          initial: false
+        }), {
+          required: true,
+          initial: [false]
+        }),
+        incapacitating: new fields.BooleanField({
+          required: true,
+          initial: false
+        })
+      })
+    };
+  }
+  prepareDerivedData() {
+    const index = this.index || DEVICE_INDEX_MIN;
+    this.attributes = { firewall: index };
+    this.threshold = index;
+    this.damageThresholds = getDeviceDamageThresholds(index);
+  }
+}
 class SkillDataModel extends foundry.abstract.TypeDataModel {
   static defineSchema() {
     const fields = foundry.data.fields;
@@ -2710,6 +2819,7 @@ class MetatypeDataModel extends foundry.abstract.TypeDataModel {
 const models = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   CharacterDataModel,
+  DeviceDataModel,
   FeatDataModel,
   IceDataModel,
   MetatypeDataModel,
@@ -2980,6 +3090,678 @@ const ItemSearch = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.definePr
   searchItemsOnActor,
   toggleSearchResults
 }, Symbol.toStringTag, { value: "Module" }));
+const FLAG_SCOPE = "sra2";
+const FLAG_ASTRAL_FORM = "astralForm";
+const FLAG_ASTRAL_FORM_TOKEN = "astralFormTokenId";
+const OPTION_ASTRAL_SYNC = "sra2AstralSync";
+const AURA_COLOR = [0.45, 0.7, 0.95];
+const ASTRAL_FORM_COLOR = [0.9, 0.55, 1];
+const SETTING_AURA_ESSENCE = "astralAuraEssence";
+const AURA_ANIMATION_SPEED = 2.5;
+const AURA_FULL_ESSENCE = 6;
+const TINT_DESATURATION = 0.35;
+const TINT_COLOR = [0.92, 0.78, 1.15];
+const ASTRAL_FORM_ALPHA = 0.8;
+const PULSE_MIN = 0.5;
+const PULSE_PERIOD_MS = 2e3;
+let canvasTintFilter = null;
+function isAstrallyProjected(actor) {
+  return actor?.system?.astralState === "projection";
+}
+function isProjectionFormToken(token) {
+  const doc = token?.document ?? token;
+  return !!doc?.getFlag?.(FLAG_SCOPE, FLAG_ASTRAL_FORM);
+}
+function isAstralFormToken(token) {
+  return isProjectionFormToken(token) || token?.actor?.system?.astralState === "astral";
+}
+function perceivesAstral(token) {
+  if (isAstralFormToken(token)) return true;
+  const actor = token?.actor;
+  const state = actor?.system?.astralState ?? "physical";
+  if (state === "perception") return true;
+  if (state !== "physical") return false;
+  const abilities = getAstralAbilities(actor);
+  return abilities.dual || abilities.astralBeing;
+}
+const ASTRAL_FEAT_TYPES = ["awakened", "power", "trait"];
+function getAstralAbilities(actor) {
+  const feats = (actor?.items ?? []).filter(
+    (i) => i.type === "feat" && ASTRAL_FEAT_TYPES.includes(i.system?.featType) && i.system?.active !== false
+  );
+  const has = (key) => feats.some((i) => i.system?.[key] === true);
+  const projection = has("astralProjection");
+  return {
+    perception: projection || has("astralPerception"),
+    projection,
+    dual: has("dualNature"),
+    astralBeing: has("astralBeing")
+  };
+}
+function getAstralStates(actor) {
+  const abilities = getAstralAbilities(actor);
+  if (abilities.astralBeing) return ["physical", "astral"];
+  const states = ["physical"];
+  if (abilities.perception && !abilities.dual) states.push("perception");
+  if (abilities.projection) states.push("projection");
+  return states;
+}
+function canEnterAstralState(actor, state) {
+  return getAstralStates(actor).includes(state);
+}
+function aurasShowEssence() {
+  try {
+    return game.settings?.get(FLAG_SCOPE, SETTING_AURA_ESSENCE) === true;
+  } catch (err) {
+    return false;
+  }
+}
+function getTokenAura(token) {
+  const actor = token?.actor;
+  if (!actor || actor.type !== "character") return { look: "lifeless", vitality: 1 };
+  let vitality = 1;
+  if (aurasShowEssence()) {
+    const essence = Number(actor.system?.currentEssence ?? actor.system?.maxEssence ?? AURA_FULL_ESSENCE);
+    vitality = Math.min(1, Math.max(0, (Number.isFinite(essence) ? essence : AURA_FULL_ESSENCE) / AURA_FULL_ESSENCE));
+  }
+  return { look: perceivesAstral(token) ? "astral" : "aura", vitality };
+}
+function isAstralSightBlocked(origin, destination) {
+  const backends = CONFIG.Canvas.polygonBackends;
+  const level = canvas.level;
+  for (const type of ["move", "sight"]) {
+    const backend = backends[type];
+    if (backend?.testCollision(origin, destination, { type, mode: "any", level })) return true;
+  }
+  return false;
+}
+function currentViewers() {
+  const tokens = canvas.tokens?.placeables ?? [];
+  const controlled = tokens.filter((t) => t.controlled);
+  if (controlled.length > 0 || game.user?.isGM) return controlled;
+  return tokens.filter((t) => t.isOwner && t.document?.sight?.enabled);
+}
+function astralViewers() {
+  return currentViewers().filter((t) => perceivesAstral(t));
+}
+const ASTRAL_AURA_VERTEX = `
+precision mediump float;
+attribute vec2 aVertexPosition;
+uniform mat3 projectionMatrix;
+uniform vec4 inputSize;
+uniform vec4 outputFrame;
+varying vec2 vTextureCoord;
+
+void main(void) {
+  vec2 position = aVertexPosition * max(outputFrame.zw, vec2(0.0)) + outputFrame.xy;
+  gl_Position = vec4((projectionMatrix * vec3(position, 1.0)).xy, 0.0, 1.0);
+  vTextureCoord = aVertexPosition * (outputFrame.zw * inputSize.zw);
+}`;
+const ASTRAL_AURA_FRAGMENT = `
+precision mediump float;
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+uniform vec4 inputSize;
+uniform vec4 inputClamp;
+uniform vec3 auraColor;
+uniform float vitality;
+uniform float time;
+uniform float zoom;
+uniform float presence;
+uniform float alive;
+
+const float PI = 3.14159265359;
+const float DIST = 6.0;
+const float ANGLES = 10.0;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float inside(vec2 uv) {
+  return step(3.5, step(inputClamp.x, uv.x) + step(inputClamp.y, uv.y) + step(uv.x, inputClamp.z) + step(uv.y, inputClamp.w));
+}
+float shapeAlpha(vec2 uv) {
+  return texture2D(uSampler, uv).a * inside(uv);
+}
+
+void main(void) {
+  vec2 px = inputSize.zw * zoom;
+  vec2 np = vTextureCoord * inputSize.xy / (zoom * 11.0);
+
+  // A dream world: the whole shape sways, wide, slow and slightly chaotic
+  vec2 sway = vec2(
+    noise(np * 0.32 + vec2(time * 0.11, time * 0.07)) + 0.5 * noise(np * 0.7 - vec2(time * 0.05, time * 0.13)),
+    noise(np * 0.32 + vec2(31.7 - time * 0.09, 12.3 + time * 0.1)) + 0.5 * noise(np * 0.7 + vec2(7.1 + time * 0.12, -time * 0.06))
+  ) / 1.5 - 0.5;
+  vec2 uv = vTextureCoord + sway * px * mix(5.0, 9.0, presence) * alive;
+  vec4 src = texture2D(uSampler, uv) * inside(uv);
+
+  // How much of the shape lies around this pixel (1 deep inside, 0 far away)
+  float near = 0.0;
+  for (float i = 0.0; i < ANGLES; i++) {
+    float angle = i * 2.0 * PI / ANGLES;
+    vec2 dir = vec2(cos(angle), sin(angle)) * px * mix(1.3, 2.3, presence);
+    for (float d = 1.0; d <= DIST; d++) {
+      near += (DIST - d + 1.0) * smoothstep(0.5, 1.0, shapeAlpha(uv + dir * d));
+    }
+  }
+  near /= ANGLES * DIST * (DIST + 1.0) / 2.0;
+
+  // Slow breathing, slower and fainter as life drains away
+  float beat = 0.5 + 0.5 * sin(time * mix(0.55, 1.1, vitality));
+  float pulse = mix(1.0, mix(mix(0.6, 0.86, vitality), 1.0, beat), alive);
+
+  // The shape: aura colour with wide, soft waves of light and a brighter
+  // rim; only a faint trace of the original drawing is left
+  vec3 rgb = src.a > 0.0 ? src.rgb / src.a : vec3(0.0);
+  float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
+  float shade = mix(0.9, 1.03, smoothstep(0.05, 0.85, lum));
+  float flow = mix(1.0, 0.88 + 0.24 * noise(np * 0.45 + vec2(time * 0.08, -time * 0.06)), alive);
+  float rim = 1.0 + 0.9 * (1.0 - smoothstep(0.55, 1.0, near));
+  vec3 life = auraColor * mix(0.04, 1.0, pow(vitality, 1.3));
+  // A plain aura is faint; an astral form blazes
+  vec3 body = life * shade * flow * rim * pulse * mix(0.55, 1.3, presence);
+  // What is not alive has no aura and blends into the scenery: its drawing
+  // in muted tones, dark lines lifted enough to stay readable on a dark map
+  vec3 still = mix(vec3(0.13, 0.16, 0.24), vec3(0.4, 0.45, 0.56), smoothstep(0.1, 0.9, lum));
+  body = mix(still, body, alive);
+
+  // Decay: dark blotches creeping over the shape
+  // (the noise mostly lies in 0.2..0.85: spread the blotches evenly over the Essence range)
+  float n = 0.6 * noise(np + vec2(0.0, time * 0.12)) + 0.4 * noise(np * 2.3 - vec2(time * 0.09, 0.0));
+  float edge = mix(0.2, 0.85, vitality);
+  float decay = smoothstep(edge - 0.08, edge + 0.12, n) * (1.0 - smoothstep(0.9, 1.0, vitality));
+  body = mix(body, vec3(0.0), decay * 0.92);
+
+  // Halo outside the shape, its width drifting too (a dark smoke when there is no life left)
+  float drift = 0.75 + 0.5 * noise(np * 0.4 + vec2(-time * 0.07, time * 0.09));
+  float halo = near * (1.0 - smoothstep(0.35, 1.0, src.a)) * mix(1.1, 3.4, presence) * pulse * drift * alive;
+  halo = min(1.0 - src.a, halo);
+
+  // …and what is not alive is half transparent, part of the background
+  float opacity = mix(0.8, 1.0, alive);
+  gl_FragColor = vec4(body * src.a, src.a) * opacity + vec4(life * halo, halo);
+}`;
+function computeDiscCutout(rgba, width, height) {
+  const cx = width / 2, cy = height / 2, radius = Math.min(width, height) / 2;
+  if (radius < 16) return null;
+  const alphaAt = (x, y) => rgba[4 * (y * width + x) + 3];
+  const isWhite = (i) => {
+    const r = rgba[4 * i], g = rgba[4 * i + 1], b = rgba[4 * i + 2];
+    const min = Math.min(r, g, b);
+    return rgba[4 * i + 3] > 200 && min >= 225 && Math.max(r, g, b) - min <= 24;
+  };
+  for (const [x, y] of [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]]) {
+    if (alphaAt(x, y) > 32) return null;
+  }
+  const ANGLES = 64;
+  const pixelAt = (angle, r) => {
+    const x = Math.min(width - 1, Math.max(0, Math.round(cx + Math.cos(angle) * r - 0.5)));
+    const y = Math.min(height - 1, Math.max(0, Math.round(cy + Math.sin(angle) * r - 0.5)));
+    return y * width + x;
+  };
+  let opaqueRim = 0;
+  for (let k = 0; k < ANGLES; k++) if (rgba[4 * pixelAt(k * 2 * Math.PI / ANGLES, radius * 0.93) + 3] > 200) opaqueRim++;
+  if (opaqueRim < ANGLES * 0.9) return null;
+  const edges = [];
+  for (let k = 0; k < ANGLES; k++) {
+    const angle = k * 2 * Math.PI / ANGLES;
+    for (let r = radius * 0.99; r >= radius * 0.6; r -= 1) {
+      if ([0, 1, 2, 3, 4].every((step) => isWhite(pixelAt(angle, r - step)))) {
+        edges.push(r);
+        break;
+      }
+    }
+  }
+  if (edges.length < ANGLES * 0.6) return null;
+  edges.sort((a, b) => a - b);
+  const median = edges[Math.floor(edges.length / 2)];
+  const inner = Math.max(edges[Math.floor(edges.length * 0.2)], median - radius * 0.06) - 1.5;
+  const innerSq = inner * inner;
+  const distSq = (i) => {
+    const dx = i % width + 0.5 - cx, dy = Math.floor(i / width) + 0.5 - cy;
+    return dx * dx + dy * dy;
+  };
+  const background = new Uint8Array(width * height);
+  const queue = [];
+  const seedSq = (inner - 3) * (inner - 3);
+  for (let i = 0; i < width * height; i++) {
+    const d = distSq(i);
+    if (d <= innerSq && d >= seedSq && isWhite(i)) {
+      background[i] = 1;
+      queue.push(i);
+    }
+  }
+  while (queue.length > 0) {
+    const i = queue.pop();
+    const x = i % width;
+    for (const j of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
+      if (j < 0 || j >= width * height || background[j] || distSq(j) > innerSq || !isWhite(j)) continue;
+      background[j] = 1;
+      queue.push(j);
+    }
+  }
+  const alpha = new Uint8ClampedArray(width * height);
+  let kept = 0, area = 0;
+  for (let i = 0; i < width * height; i++) {
+    if (distSq(i) > innerSq) continue;
+    area++;
+    if (background[i]) continue;
+    let a = rgba[4 * i + 3];
+    const x = i % width;
+    const touchesBackground = x > 0 && background[i - 1] || x < width - 1 && background[i + 1] || i >= width && background[i - width] || i + width < width * height && background[i + width];
+    if (touchesBackground) {
+      const min = Math.min(rgba[4 * i], rgba[4 * i + 1], rgba[4 * i + 2]);
+      a *= Math.min(1, Math.max(0.2, (255 - min) / 70));
+    }
+    alpha[i] = a;
+    if (a > 0) kept++;
+  }
+  if (kept < area * 0.03 || kept > area * 0.97) return null;
+  return alpha;
+}
+const cutoutTextures = /* @__PURE__ */ new WeakMap();
+const CUTOUT_MAX_PIXELS = 1024 * 1024;
+function getCutoutTexture(texture) {
+  const base = texture?.baseTexture;
+  if (!base?.valid) return null;
+  if (cutoutTextures.has(base)) return cutoutTextures.get(base);
+  let cutout = null;
+  try {
+    const source = base.resource?.source;
+    const width = base.realWidth, height = base.realHeight;
+    const wholeImage = texture.frame?.width === base.width && texture.frame?.height === base.height;
+    const isVideo = typeof HTMLVideoElement !== "undefined" && source instanceof HTMLVideoElement;
+    if (source && !isVideo && wholeImage && width * height <= CUTOUT_MAX_PIXELS) {
+      const element = document.createElement("canvas");
+      element.width = width;
+      element.height = height;
+      const context = element.getContext("2d", { willReadFrequently: true });
+      context.drawImage(source, 0, 0, width, height);
+      const image = context.getImageData(0, 0, width, height);
+      const alpha = computeDiscCutout(image.data, width, height);
+      if (alpha) {
+        for (let i = 0; i < alpha.length; i++) image.data[4 * i + 3] = alpha[i];
+        context.putImageData(image, 0, 0);
+        cutout = PIXI.Texture.from(element, { resolution: base.resolution });
+      }
+    }
+  } catch (err) {
+    cutout = null;
+  }
+  cutoutTextures.set(base, cutout);
+  return cutout;
+}
+const shownCutouts = /* @__PURE__ */ new WeakMap();
+const cutoutReasons = /* @__PURE__ */ new WeakMap();
+function requestCutout(token, reason, active) {
+  const mesh = token?.mesh;
+  if (!mesh) return;
+  let reasons = cutoutReasons.get(mesh);
+  if (!reasons) cutoutReasons.set(mesh, reasons = /* @__PURE__ */ new Set());
+  if (active) reasons.add(reason);
+  else reasons.delete(reason);
+  const shown = shownCutouts.get(mesh);
+  const cutout = reasons.size > 0 && !token.hasDynamicRing ? getCutoutTexture(token.texture) : null;
+  if (cutout) {
+    if (mesh.texture !== cutout) mesh.texture = cutout;
+    shownCutouts.set(mesh, cutout);
+  } else if (shown) {
+    if (mesh.texture === shown) mesh.texture = token.texture ?? PIXI.Texture.EMPTY;
+    shownCutouts.delete(mesh);
+  }
+}
+let AstralAuraFilterClass = null;
+function getAstralAuraFilterClass() {
+  if (AstralAuraFilterClass) return AstralAuraFilterClass;
+  class AstralAuraFilter extends PIXI.Filter {
+    constructor() {
+      super(ASTRAL_AURA_VERTEX, ASTRAL_AURA_FRAGMENT, { auraColor: [1, 1, 1], vitality: 1, time: 0, zoom: 1, presence: 0, alive: 1 });
+      this.padding = 30;
+    }
+    /** Start time of this token's animation, in seconds: tokens don't move in sync */
+    timeOffset = 0;
+    apply(filterManager, input, output, clearMode) {
+      const uniforms = this.uniforms;
+      uniforms.zoom = Math.min(2, Math.max(0.35, canvas.stage?.worldTransform?.d ?? 1));
+      uniforms.time = this.timeOffset + (canvas.photosensitiveMode ? 0 : canvas.app.ticker.lastTime / 1e3 * AURA_ANIMATION_SPEED % 3600);
+      filterManager.applyFilter(this, input, output, clearMode);
+    }
+  }
+  AstralAuraFilterClass = AstralAuraFilter;
+  return AstralAuraFilterClass;
+}
+function auraTimeOffset(tokenId) {
+  let hash = 0;
+  for (const char of String(tokenId ?? "")) hash = (hash * 31 + char.charCodeAt(0)) % 6e4;
+  return hash / 100;
+}
+const auraFilters = /* @__PURE__ */ new WeakMap();
+function setAura(token, aura) {
+  const mesh = token.mesh;
+  if (!mesh) return;
+  let filter = auraFilters.get(mesh);
+  const filters = mesh.filters ?? [];
+  requestCutout(token, "aura", !!aura);
+  if (!aura) {
+    if (filter && filters.includes(filter)) mesh.filters = filters.filter((f) => f !== filter);
+    return;
+  }
+  if (!filter) {
+    filter = new (getAstralAuraFilterClass())();
+    filter.timeOffset = auraTimeOffset(token.id);
+    auraFilters.set(mesh, filter);
+  }
+  filter.uniforms.auraColor = aura.look === "astral" ? ASTRAL_FORM_COLOR : AURA_COLOR;
+  filter.uniforms.presence = aura.look === "astral" ? 1 : 0;
+  filter.uniforms.alive = aura.look === "lifeless" ? 0 : 1;
+  filter.uniforms.vitality = aura.vitality;
+  if (!filters.includes(filter)) mesh.filters = [filter, ...filters];
+}
+function getCanvasTintFilter() {
+  if (!canvasTintFilter) {
+    const d = TINT_DESATURATION;
+    const grey = [0.3, 0.59, 0.11];
+    const matrix = [];
+    for (let c = 0; c < 3; c++) {
+      for (let i = 0; i < 3; i++) matrix.push(TINT_COLOR[c] * ((1 - d) * (i === c ? 1 : 0) + d * grey[i]));
+      matrix.push(0, 0);
+    }
+    matrix.push(0, 0, 0, 1, 0);
+    canvasTintFilter = new PIXI.ColorMatrixFilter();
+    canvasTintFilter.matrix = matrix;
+  }
+  return canvasTintFilter;
+}
+function setCanvasTint(active) {
+  const group = canvas.environment;
+  if (!group) return;
+  const filter = getCanvasTintFilter();
+  const filters = group.filters ?? [];
+  const has = filters.includes(filter);
+  if (active && !has) group.filters = [...filters, filter];
+  else if (!active && has) group.filters = filters.filter((f) => f !== filter);
+}
+function refreshAstralAuras() {
+  if (!canvas?.ready) return;
+  const viewers = astralViewers();
+  setCanvasTint(viewers.length > 0);
+  for (const token of canvas.tokens.placeables) {
+    const aura = viewers.length > 0 && token.visible ? getTokenAura(token) : null;
+    const inAstralSight = !!aura && viewers.some((viewer) => viewer === token || !isAstralSightBlocked(viewer.center, token.center));
+    setAura(token, inAstralSight ? aura : null);
+  }
+}
+function canSeeAstralForm(target) {
+  if (target.controlled) return true;
+  if (target.isOwner && !game.user?.isGM) return true;
+  const viewers = currentViewers();
+  if (viewers.length === 0 && game.user?.isGM) return true;
+  const bodyTokenId = target.document?.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM)?.bodyTokenId;
+  return viewers.some(
+    (v) => v.id === bodyTokenId || // a body always sees its own astral form
+    perceivesAstral(v) && !isAstralSightBlocked(v.center, target.center)
+  );
+}
+function selectNewAstralForm(tokenDoc) {
+  const bodyTokenId = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM)?.bodyTokenId;
+  const body = bodyTokenId ? canvas.tokens?.get(bodyTokenId) : null;
+  if (!body?.controlled) return;
+  setTimeout(() => {
+    const form = canvas.tokens?.get(tokenDoc.id);
+    if (form?.isOwner) form.control({ releaseOthers: true });
+  }, 100);
+}
+function registerAstralCanvasClasses() {
+  const BaseToken = CONFIG.Token.objectClass;
+  class SRA2Token extends BaseToken {
+    get isVisible() {
+      const visible = super.isVisible;
+      if (!visible || !isAstralFormToken(this)) return visible;
+      if (this.isPreview) return true;
+      return canSeeAstralForm(this);
+    }
+    /** An astral form sheds no light on the physical plane */
+    _isLightSource() {
+      if (isAstralFormToken(this)) return false;
+      return super._isLightSource();
+    }
+    constrainMovementPath(waypoints, options = {}) {
+      if (isAstralFormToken(this)) options = { ...options, ignoreWalls: true };
+      return super.constrainMovementPath(waypoints, options);
+    }
+  }
+  CONFIG.Token.objectClass = SRA2Token;
+  const { NONE, NORMAL } = globalThis.CONST.EDGE_SENSE_TYPES;
+  const isSeeThroughSolid = (edge) => edge.move !== NONE && edge.sight !== NORMAL;
+  const BaseSweep = CONFIG.Canvas.polygonBackends.sight;
+  class AstralSightPolygon extends BaseSweep {
+    _testEdgeInclusion(edge, edgeTypes) {
+      const config = this.config;
+      if (config?.sra2Astral && isSeeThroughSolid(edge)) {
+        const type = config.type;
+        config.type = "move";
+        try {
+          return super._testEdgeInclusion(edge, edgeTypes);
+        } finally {
+          config.type = type;
+        }
+      }
+      return super._testEdgeInclusion(edge, edgeTypes);
+    }
+    _identifyEdges() {
+      super._identifyEdges();
+      if (!this.config?.sra2Astral) return;
+      for (const edge of this.edges) {
+        if (isSeeThroughSolid(edge)) edge.sight = NORMAL;
+      }
+    }
+  }
+  CONFIG.Canvas.polygonBackends.sight = AstralSightPolygon;
+  const BaseVisionSource = CONFIG.Canvas.visionSourceClass;
+  class SRA2VisionSource extends BaseVisionSource {
+    _getPolygonConfiguration() {
+      const config = super._getPolygonConfiguration();
+      if (isAstralFormToken(this.object)) {
+        config.sra2Astral = true;
+        config.useThreshold = false;
+      }
+      return config;
+    }
+  }
+  CONFIG.Canvas.visionSourceClass = SRA2VisionSource;
+}
+function actorTokensForUser(actor, userId) {
+  if (actor.isToken) return actor.token ? [actor.token] : [];
+  if (actor.system?.astralState !== "projection") return actor.getDependentTokens();
+  const sceneId = game.users?.get(userId)?.viewedScene;
+  const scene = sceneId ? game.scenes?.get(sceneId) : null;
+  return scene ? actor.getDependentTokens({ scenes: scene }) : [];
+}
+async function syncAstralFormTokens(actor, userId) {
+  for (const tokenDoc of actorTokensForUser(actor, userId)) {
+    const scene = tokenDoc.parent;
+    if (!scene?.tokens.has(tokenDoc.id)) continue;
+    const state = tokenDoc.actor?.system?.astralState;
+    const form = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM);
+    if (form) {
+      if (state === "projection") continue;
+      const body = scene.tokens.get(form.bodyTokenId);
+      await tokenDoc.delete({ [OPTION_ASTRAL_SYNC]: true });
+      if (body) {
+        await body.unsetFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
+        if (body.actor && body.actor.system?.astralState !== state) await body.actor.update({ "system.astralState": state });
+      }
+      continue;
+    }
+    const formTokenId = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
+    const existingForm = (formTokenId ? scene.tokens.get(formTokenId) : null) ?? scene.tokens.find((t) => t.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM)?.bodyTokenId === tokenDoc.id) ?? null;
+    if (state === "projection") {
+      if (existingForm) continue;
+      const data = tokenDoc.toObject();
+      delete data._id;
+      data.x += scene.grid.size * (tokenDoc.width ?? 1);
+      data.name = `${tokenDoc.name} (${game.i18n.localize("SRA2.ASTRAL.FORM")})`;
+      data.alpha = ASTRAL_FORM_ALPHA;
+      if (data.flags?.[FLAG_SCOPE]) delete data.flags[FLAG_SCOPE][FLAG_ASTRAL_FORM_TOKEN];
+      foundry.utils.setProperty(data, `flags.${FLAG_SCOPE}.${FLAG_ASTRAL_FORM}`, { bodyTokenId: tokenDoc.id });
+      const [created] = await scene.createEmbeddedDocuments("Token", [data], { sra2SkipFeatChoice: true });
+      if (created) await tokenDoc.setFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN, created.id);
+    } else if (formTokenId || existingForm) {
+      if (existingForm) await existingForm.delete({ [OPTION_ASTRAL_SYNC]: true });
+      if (formTokenId) await tokenDoc.unsetFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
+    }
+  }
+}
+const astralFormSyncQueue = /* @__PURE__ */ new Map();
+function queueAstralFormSync(actor, userId) {
+  const key = actor.uuid ?? actor.id;
+  const previous = astralFormSyncQueue.get(key) ?? Promise.resolve();
+  const run = previous.catch(() => void 0).then(() => syncAstralFormTokens(actor, userId));
+  astralFormSyncQueue.set(key, run);
+  const release = () => {
+    if (astralFormSyncQueue.get(key) === run) astralFormSyncQueue.delete(key);
+  };
+  run.then(release, release);
+  return run;
+}
+async function onAstralFormDeleted(tokenDoc) {
+  const bodyTokenId = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM)?.bodyTokenId;
+  const body = bodyTokenId ? tokenDoc.parent?.tokens.get(bodyTokenId) : null;
+  if (!body) return;
+  if (body.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN)) await body.unsetFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
+  if (isAstrallyProjected(body.actor)) await body.actor.update({ "system.astralState": "physical" });
+}
+async function onProjectingBodyDeleted(tokenDoc, formTokenId) {
+  const form = tokenDoc.parent?.tokens.get(formTokenId);
+  if (form) await form.delete({ [OPTION_ASTRAL_SYNC]: true });
+  const actor = tokenDoc.actorLink ? game.actors?.get(tokenDoc.actorId) : null;
+  if (actor && isAstrallyProjected(actor)) await actor.update({ "system.astralState": "physical" });
+}
+function isAstralFormRunner(userId) {
+  const gm = game.users?.activeGM;
+  return gm ? gm.isSelf : userId === game.user?.id;
+}
+function refreshAstralVisibility() {
+  if (!canvas?.ready) return;
+  canvas.perception.update({ initializeVision: true, refreshVision: true });
+  for (const token of canvas.tokens.placeables) {
+    token.renderFlags.set({ refreshVisibility: true, refreshState: true });
+    const light = token.document?.light;
+    if (light?.dim || light?.bright) token.initializeLightSource();
+  }
+}
+let pulseElapsedMs = 0;
+let pulseRegistered = false;
+function animateAstralForms() {
+  if (!canvas?.ready || !canvas.tokens) return;
+  pulseElapsedMs += canvas.app.ticker.deltaMS;
+  for (const token of canvas.tokens.placeables) {
+    if (!token.visible || !token.mesh || !isAstralFormToken(token)) continue;
+    const elapsed = pulseElapsedMs + auraTimeOffset(token.id) * 1e3;
+    const wave = 0.5 + 0.5 * Math.sin(elapsed / PULSE_PERIOD_MS * 2 * Math.PI);
+    const factor = PULSE_MIN + (1 - PULSE_MIN) * wave;
+    const opacity = isProjectionFormToken(token) ? 1 : ASTRAL_FORM_ALPHA;
+    token.mesh.alpha = token.alpha * (token.document.alpha ?? 1) * opacity * factor;
+  }
+}
+function debounceWithMaxWait(callback, delay, maxWait) {
+  let timer = null;
+  let firstCall = 0;
+  return () => {
+    const now = Date.now();
+    if (timer === null) firstCall = now;
+    else clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      callback();
+    }, Math.max(0, Math.min(delay, firstCall + maxWait - now)));
+  };
+}
+const REFRESH_DELAY_MS = 50;
+const REFRESH_MAX_WAIT_MS = 150;
+const scheduleAuraRefresh = debounceWithMaxWait(() => refreshAstralAuras(), REFRESH_DELAY_MS, REFRESH_MAX_WAIT_MS);
+const scheduleAstralFormVisibilityRefresh = debounceWithMaxWait(() => {
+  for (const token of canvas.tokens?.placeables ?? []) {
+    if (isAstralFormToken(token)) token.renderFlags.set({ refreshVisibility: true });
+  }
+}, REFRESH_DELAY_MS, REFRESH_MAX_WAIT_MS);
+function registerAstralSettings() {
+  game.settings.register(FLAG_SCOPE, SETTING_AURA_ESSENCE, {
+    name: "SRA2.SETTINGS.AURA_ESSENCE.TITLE",
+    hint: "SRA2.SETTINGS.AURA_ESSENCE.DESC",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false,
+    onChange: () => scheduleAuraRefresh()
+  });
+}
+function registerAstralVisionHooks() {
+  Hooks.on("canvasReady", () => {
+    if (pulseRegistered) return;
+    canvas.app.ticker.add(animateAstralForms);
+    pulseRegistered = true;
+  });
+  for (const hook of ["sightRefresh", "createWall", "updateWall", "deleteWall"]) {
+    Hooks.on(hook, () => scheduleAstralFormVisibilityRefresh());
+  }
+  for (const hook of ["sightRefresh", "controlToken", "createWall", "updateWall", "deleteWall", "createToken", "deleteToken"]) {
+    Hooks.on(hook, () => scheduleAuraRefresh());
+  }
+  Hooks.on("refreshToken", (_token, flags) => {
+    if (flags?.refreshVisibility || flags?.refreshPosition || flags?.refreshMesh) scheduleAuraRefresh();
+    if (flags?.refreshPosition) scheduleAstralFormVisibilityRefresh();
+  });
+  Hooks.on("preUpdateActor", (_actor, changes) => {
+    if (["projection", "astral"].includes(foundry.utils.getProperty(changes, "system.astralState"))) {
+      foundry.utils.setProperty(changes, "system.connectionMode", "disconnected");
+    }
+  });
+  Hooks.on("updateActor", (actor, changes, _options, userId) => {
+    if (changes?.system?.maxEssence !== void 0) scheduleAuraRefresh();
+    if (changes?.system?.astralState === void 0) return;
+    if (isAstralFormRunner(userId)) {
+      queueAstralFormSync(actor, userId).catch((err) => {
+        console.error("SRA2 | Astral projection: could not sync the astral form token", err);
+        ui.notifications?.error(game.i18n.localize("SRA2.ASTRAL.FORM_SYNC_ERROR"));
+      });
+    }
+    refreshAstralVisibility();
+    scheduleAuraRefresh();
+  });
+  Hooks.on("createToken", (tokenDoc) => {
+    if (isProjectionFormToken(tokenDoc)) selectNewAstralForm(tokenDoc);
+  });
+  Hooks.on("deleteToken", (tokenDoc, options, userId) => {
+    if (options?.[OPTION_ASTRAL_SYNC]) return;
+    if (!isAstralFormRunner(userId)) return;
+    const formTokenId = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
+    const ending = isProjectionFormToken(tokenDoc) ? onAstralFormDeleted(tokenDoc) : formTokenId ? onProjectingBodyDeleted(tokenDoc, formTokenId) : null;
+    ending?.catch((err) => console.error("SRA2 | Astral projection: could not end the projection", err));
+  });
+  Hooks.on("controlToken", () => {
+    for (const token of canvas.tokens?.placeables ?? []) token.renderFlags.set({ refreshVisibility: true });
+  });
+  const onItemChange = (item, userId) => {
+    const actor = item.parent;
+    if (actor?.documentName !== "Actor") return;
+    scheduleAuraRefresh();
+    if (userId !== game.user?.id || item.type !== "feat") return;
+    const state = actor.system?.astralState;
+    if (state && state !== "physical" && !canEnterAstralState(actor, state)) {
+      actor.update({ "system.astralState": "physical" }).catch((err) => console.error("SRA2 | Astral state: could not return to physical", err));
+    }
+  };
+  Hooks.on("createItem", (item, _options, userId) => onItemChange(item, userId));
+  Hooks.on("updateItem", (item, _changes, _options, userId) => onItemChange(item, userId));
+  Hooks.on("deleteItem", (item, _options, userId) => onItemChange(item, userId));
+}
 const SKILL_ATTRIBUTE_MAP = {
   // Slugs (canonical)
   [SKILL_SLUGS.CLOSE_COMBAT]: "agility",
@@ -3218,13 +4000,78 @@ async function createContactFromActor(sourceActor, targetActor) {
     game.i18n.format("SRA2.FEATS.CONTACT.CREATED_FROM_ACTOR", { name: sourceActor.name })
   );
 }
+function buildLinkedCreatureData(sourceData, owner, isNameTaken = () => false) {
+  const data = { ...sourceData };
+  delete data._id;
+  const baseName = `${sourceData.name} (${owner.name || "Character"})`;
+  let name = baseName;
+  for (let n = 2; isNameTaken(name); n++) name = `${baseName} ${n}`;
+  data.name = name;
+  data.folder = owner.folderId ?? null;
+  if (owner.ownership) data.ownership = { ...owner.ownership };
+  data.prototypeToken = { ...sourceData.prototypeToken ?? {}, actorLink: true };
+  return data;
+}
+async function askDroppedActorRole(sourceActor) {
+  const name = Handlebars.escapeExpression(sourceActor.name ?? "");
+  const isSpirit = getAstralAbilities(sourceActor).astralBeing;
+  return new Promise((resolve) => {
+    new Dialog({
+      title: game.i18n.localize("SRA2.CREATURE.DROP_TITLE"),
+      content: `<p>${game.i18n.format("SRA2.CREATURE.DROP_CONTENT", { name })}</p>`,
+      buttons: {
+        creature: {
+          icon: '<i class="fas fa-ghost"></i>',
+          label: game.i18n.localize("SRA2.CREATURE.DROP_AS_CREATURE"),
+          callback: () => resolve("creature")
+        },
+        contact: {
+          icon: '<i class="fas fa-address-book"></i>',
+          label: game.i18n.localize("SRA2.CREATURE.DROP_AS_CONTACT"),
+          callback: () => resolve("contact")
+        }
+      },
+      default: isSpirit ? "creature" : "contact",
+      close: () => resolve(null)
+    }).render(true);
+  });
+}
+async function linkCreatureToActor(sourceActor, actor) {
+  const creatureData = buildLinkedCreatureData(
+    sourceActor.toObject(),
+    { name: actor.name, ownership: actor.ownership, folderId: actor.folder?.id ?? null },
+    (name) => !!game.actors?.getName(name)
+  );
+  let newCreature = null;
+  try {
+    newCreature = await Actor.create(creatureData);
+  } catch (error) {
+    console.error("Error creating the linked creature:", error);
+  }
+  if (!newCreature) {
+    ui.notifications?.error(game.i18n.localize("SRA2.CREATURE.CREATION_ERROR"));
+    return false;
+  }
+  const linkedCreatures = actor.system.linkedCreatures || [];
+  await actor.update({ "system.linkedCreatures": [...linkedCreatures, newCreature.uuid] });
+  ui.notifications?.info(game.i18n.format("SRA2.CREATURE.LINKED", { name: newCreature.name }));
+  return true;
+}
 async function handleVehicleActorDrop(event, actor) {
   const data = TextEditor.getDragEventData(event);
   if (data && data.type === "Actor") {
     try {
       const sourceActor = await fromUuid(data.uuid);
       if (!sourceActor) return false;
+      const alreadyLinked = (actor.system.linkedCreatures || []).includes(sourceActor.uuid);
+      if (sourceActor.uuid === actor.uuid || alreadyLinked) return true;
       if (sourceActor.type !== "vehicle") {
+        if (sourceActor.type === "character") {
+          const role = await askDroppedActorRole(sourceActor);
+          if (role === "creature") await linkCreatureToActor(sourceActor, actor);
+          else if (role === "contact") await createContactFromActor(sourceActor, actor);
+          return true;
+        }
         await createContactFromActor(sourceActor, actor);
         return true;
       }
@@ -4343,6 +5190,7 @@ function formatNarrativeEffectsTooltip(narrativeEffects, description, rrEntries,
 const SheetHelpers = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   SKILL_ATTRIBUTE_MAP,
+  buildLinkedCreatureData,
   calculateAttackPool,
   calculateFinalDamageValue,
   calculateFinalNumericDamageValue,
@@ -4520,6 +5368,26 @@ const shadowAmpProbabilities = { "conditions": [{ "id": 0, "name": "No Shadow Am
 const shadowAmpProbabilities$1 = {
   shadowAmpProbabilities
 };
+function fillFirstEmptyBox(boxes) {
+  for (let i = 0; i < boxes.length; i++) {
+    if (!boxes[i]) {
+      boxes[i] = true;
+      return true;
+    }
+  }
+  return false;
+}
+function hasSevereWound(actor) {
+  const severe = actor?.system?.damage?.severe;
+  return Array.isArray(severe) && severe.some((wound) => wound === true);
+}
+function isSevereWoundPenaltyActive(actor, ignored) {
+  if (!hasSevereWound(actor)) return false;
+  return !(ignored ?? actor?.system?.ignoreSevereWound === true);
+}
+function clearsSevereWounds(severeChange) {
+  return Array.isArray(severeChange) && !severeChange.some(Boolean);
+}
 class RollDialog extends Application {
   rollData;
   actor = null;
@@ -4543,6 +5411,8 @@ class RollDialog extends Application {
   // Cover bonus dice added to defense rolls
   aoeZone = 0;
   // Area of effect zones (each zone = 3m diameter, adds +1 to each target's defense)
+  ignoreSevereWound = false;
+  // Severe wound ignored for this roll (Stim patch…): no forced disadvantage
   constructor(rollData) {
     super();
     this.rollData = rollData;
@@ -4551,6 +5421,7 @@ class RollDialog extends Application {
     } else if (rollData.actorId) {
       this.actor = game.actors?.get(rollData.actorId) || null;
     }
+    this.ignoreSevereWound = this.actor?.system?.ignoreSevereWound === true;
     if (rollData.attackerTokenUuid) {
       try {
         this.attackerToken = foundry.utils?.fromUuidSync?.(rollData.attackerTokenUuid) || null;
@@ -4609,6 +5480,13 @@ class RollDialog extends Application {
     if (rollData.isCounterAttack && rollData.availableWeapons && rollData.availableWeapons.length > 0 && this.actor) {
       this.autoSelectWeaponForCounterAttack();
     }
+  }
+  /**
+   * Does a severe wound force this roll to disadvantage? Not when the wound
+   * is ignored for this roll (Stim patch…).
+   */
+  severeWoundForcesDisadvantage() {
+    return isSevereWoundPenaltyActive(this.actor, this.ignoreSevereWound);
   }
   /**
    * Auto-select the best weapon for counter-attack
@@ -4890,14 +5768,9 @@ class RollDialog extends Application {
         hasHotSimAdvantage = true;
       }
     }
-    let hasSevereWound = false;
-    if (this.actor) {
-      const actorSystem = this.actor.system;
-      if (actorSystem.damage && actorSystem.damage.severe) {
-        hasSevereWound = Array.isArray(actorSystem.damage.severe) && actorSystem.damage.severe.some((wound) => wound === true);
-      }
-    }
-    if (hasSevereWound) {
+    const actorHasSevereWound = hasSevereWound(this.actor);
+    const severeWoundForced = this.severeWoundForcesDisadvantage();
+    if (severeWoundForced) {
       this.rollMode = "disadvantage";
     }
     context.isWeaponRoll = isWeaponRoll;
@@ -4910,7 +5783,9 @@ class RollDialog extends Application {
     context.selectedRange = this.selectedRange;
     context.selectedRangeValue = selectedRangeValue;
     context.rollMode = this.rollMode;
-    context.hasSevereWound = hasSevereWound;
+    context.hasSevereWound = actorHasSevereWound;
+    context.severeWoundForced = severeWoundForced;
+    context.ignoreSevereWound = this.ignoreSevereWound;
     context.hasHotSimAdvantage = hasHotSimAdvantage;
     context.rangeOptions = {
       melee: { label: game.i18n.localize("SRA2.ROLL_DIALOG.RANGE_MELEE"), value: meleeRange },
@@ -5607,14 +6482,7 @@ class RollDialog extends Application {
         } else if (this.selectedRange === "long") {
           rangeValueForSelected = longRange;
         }
-        let hasSevereWound = false;
-        if (this.actor) {
-          const actorSystem = this.actor.system;
-          if (actorSystem.damage && actorSystem.damage.severe) {
-            hasSevereWound = Array.isArray(actorSystem.damage.severe) && actorSystem.damage.severe.some((wound) => wound === true);
-          }
-        }
-        if (hasSevereWound) {
+        if (this.severeWoundForcesDisadvantage()) {
           this.rollMode = "disadvantage";
         } else {
           if (rangeValueForSelected === "disadvantage") {
@@ -5627,14 +6495,7 @@ class RollDialog extends Application {
       this.render();
     }));
     el.querySelectorAll('input[name="roll-mode"]').forEach((elem) => elem.addEventListener("change", (event) => {
-      let hasSevereWound = false;
-      if (this.actor) {
-        const actorSystem = this.actor.system;
-        if (actorSystem.damage && actorSystem.damage.severe) {
-          hasSevereWound = Array.isArray(actorSystem.damage.severe) && actorSystem.damage.severe.some((wound) => wound === true);
-        }
-      }
-      if (hasSevereWound) {
+      if (this.severeWoundForcesDisadvantage()) {
         this.rollMode = "disadvantage";
         this.render();
         return;
@@ -5644,6 +6505,13 @@ class RollDialog extends Application {
       if (modeValue === "normal" || modeValue === "disadvantage" || modeValue === "advantage") {
         this.rollMode = modeValue;
       }
+    }));
+    el.querySelectorAll('input[name="ignore-severe-wound"]').forEach((elem) => elem.addEventListener("change", (event) => {
+      this.ignoreSevereWound = event.currentTarget.checked;
+      if (this.ignoreSevereWound && this.rollMode === "disadvantage") {
+        this.rollMode = "normal";
+      }
+      this.render();
     }));
     el.querySelectorAll(".cover-bonus-input").forEach((elem) => elem.addEventListener("blur", (event) => {
       this.coverBonus = parseInt(event.currentTarget.value) || 0;
@@ -6395,7 +7263,8 @@ async function createRollChatMessage(attacker, defenders, attackerToken, rollDat
   const isCyberAttackType = rollData.itemType === "cyberdeck-attack" || rollData.itemType === "complex-form";
   if (isCyberAttackType && !rollData.isDefend && !rollData.isCounterAttack) {
     const defenderActor = defender?.actor || defender;
-    if (defenderActor?.type === "ice") {
+    const isDevice = defenderActor?.type === "device";
+    if (defenderActor?.type === "ice" || isDevice) {
       isCyberdeckVsIce = true;
       const iceSystem = defenderActor.system;
       const iceThreshold = iceSystem.threshold || iceSystem.serverIndex || 1;
@@ -6420,6 +7289,7 @@ async function createRollChatMessage(attacker, defenders, attackerToken, rollDat
           originalAttackerUuid: finalAttackerUuid,
           defenderUuid: finalDefenderUuid,
           isIceAttack: false,
+          isDevice,
           damageType: "matrix",
           iceWins: false,
           iceDamageValue: 0,
@@ -6437,6 +7307,7 @@ async function createRollChatMessage(attacker, defenders, attackerToken, rollDat
           originalAttackerUuid: finalAttackerUuid,
           defenderUuid: finalDefenderUuid,
           isIceAttack: false,
+          isDevice,
           damageType: "matrix",
           iceWins: false,
           iceDamageValue: 0,
@@ -6458,6 +7329,7 @@ async function createRollChatMessage(attacker, defenders, attackerToken, rollDat
           originalAttackerUuid: finalAttackerUuid,
           defenderUuid: finalDefenderUuid,
           isIceAttack: false,
+          isDevice,
           damageType: "matrix",
           // ICE counter-damage: ICE inflicts damage to decker
           iceWins: true,
@@ -6832,19 +7704,13 @@ const DiceRoller = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.definePr
   registerComplicationSuggestionsSocket,
   requestComplicationSuggestions
 }, Symbol.toStringTag, { value: "Module" }));
-function fillFirstEmptyBox(boxes) {
-  for (let i = 0; i < boxes.length; i++) {
-    if (!boxes[i]) {
-      boxes[i] = true;
-      return true;
-    }
-  }
-  return false;
+function hasOwnMatrixMonitor(actor) {
+  return actor?.type === "ice" || actor?.type === "device";
 }
 function getDamageThresholds(defenderActor, damageType = "physical") {
   const defenderSystem = defenderActor.system;
   const isVehicle = defenderActor.type === "vehicle";
-  const isIce = defenderActor.type === "ice";
+  const isIce = hasOwnMatrixMonitor(defenderActor);
   if (isIce) {
     return defenderSystem.damageThresholds || {
       light: 1,
@@ -6893,6 +7759,41 @@ function getDamageThresholds(defenderActor, damageType = "physical") {
     light: 1,
     severe: 4,
     incapacitating: 7
+  };
+}
+const VEHICLE_ROLL_ATTRIBUTES = {
+  autopilot: "SRA2.VEHICLE.ATTRIBUTES.AUTOPILOT",
+  handling: "SRA2.VEHICLE.ATTRIBUTES.HANDLING"
+};
+function getVehicleAttributeRR(vehicleActor, attribute) {
+  const rrList = [];
+  for (const rrEntry of vehicleActor?.system?.rrList || []) {
+    const rrTarget = rrEntry.rrTarget || "";
+    const targetsAttribute = rrEntry.rrType === "attribute" && rrTarget === attribute;
+    if ((targetsAttribute || !rrTarget) && (rrEntry.rrValue || 0) > 0) {
+      rrList.push({
+        featName: vehicleActor.name || "Vehicle",
+        rrValue: rrEntry.rrValue || 0,
+        rrLabel: rrEntry.rrLabel || void 0
+      });
+    }
+  }
+  return rrList;
+}
+function prepareVehicleAttributeRollRequest(vehicleActor, attribute, attributeLabel) {
+  const dicePool = Number(vehicleActor?.system?.attributes?.[attribute]) || 0;
+  if (dicePool <= 0) return null;
+  const vehicleName = vehicleActor.name || "Vehicle";
+  return {
+    itemType: "attribute",
+    itemName: `${attributeLabel} (${vehicleName})`,
+    skillName: attributeLabel,
+    skillLevel: dicePool,
+    linkedAttribute: attribute,
+    actorId: vehicleActor.id,
+    actorUuid: vehicleActor.uuid,
+    actorName: vehicleName,
+    rrList: getVehicleAttributeRR(vehicleActor, attribute)
   };
 }
 function prepareVehicleWeaponAttack(vehicleActor, weapon) {
@@ -7136,7 +8037,7 @@ async function applyDamage(defenderUuid, damageValue, defenderName, damageType =
   const defenderActor = defender.actor || defender;
   const defenderSystem = defenderActor.system;
   const isVehicle = defenderActor.type === "vehicle";
-  const isIce = defenderActor.type === "ice";
+  const isIce = hasOwnMatrixMonitor(defenderActor);
   const damageThresholds = getDamageThresholds(defenderActor, damageType);
   let damageFieldName = "damage";
   if (!isVehicle && !isIce) {
@@ -7351,678 +8252,6 @@ function handleSearchBlur(relatedTarget, resultsDiv, hideDelay) {
     resultsDiv.style.display = "none";
   }, hideDelay);
 }
-const FLAG_SCOPE = "sra2";
-const FLAG_ASTRAL_FORM = "astralForm";
-const FLAG_ASTRAL_FORM_TOKEN = "astralFormTokenId";
-const OPTION_ASTRAL_SYNC = "sra2AstralSync";
-const AURA_COLOR = [0.45, 0.7, 0.95];
-const ASTRAL_FORM_COLOR = [0.9, 0.55, 1];
-const SETTING_AURA_ESSENCE = "astralAuraEssence";
-const AURA_ANIMATION_SPEED = 2.5;
-const AURA_FULL_ESSENCE = 6;
-const TINT_DESATURATION = 0.35;
-const TINT_COLOR = [0.92, 0.78, 1.15];
-const ASTRAL_FORM_ALPHA = 0.8;
-const PULSE_MIN = 0.5;
-const PULSE_PERIOD_MS = 2e3;
-let canvasTintFilter = null;
-function isAstrallyProjected(actor) {
-  return actor?.system?.astralState === "projection";
-}
-function isProjectionFormToken(token) {
-  const doc = token?.document ?? token;
-  return !!doc?.getFlag?.(FLAG_SCOPE, FLAG_ASTRAL_FORM);
-}
-function isAstralFormToken(token) {
-  return isProjectionFormToken(token) || token?.actor?.system?.astralState === "astral";
-}
-function perceivesAstral(token) {
-  if (isAstralFormToken(token)) return true;
-  const actor = token?.actor;
-  const state = actor?.system?.astralState ?? "physical";
-  if (state === "perception") return true;
-  if (state !== "physical") return false;
-  const abilities = getAstralAbilities(actor);
-  return abilities.dual || abilities.astralBeing;
-}
-const ASTRAL_FEAT_TYPES = ["awakened", "power", "trait"];
-function getAstralAbilities(actor) {
-  const feats = (actor?.items ?? []).filter(
-    (i) => i.type === "feat" && ASTRAL_FEAT_TYPES.includes(i.system?.featType) && i.system?.active !== false
-  );
-  const has = (key) => feats.some((i) => i.system?.[key] === true);
-  const projection = has("astralProjection");
-  return {
-    perception: projection || has("astralPerception"),
-    projection,
-    dual: has("dualNature"),
-    astralBeing: has("astralBeing")
-  };
-}
-function getAstralStates(actor) {
-  const abilities = getAstralAbilities(actor);
-  if (abilities.astralBeing) return ["physical", "astral"];
-  const states = ["physical"];
-  if (abilities.perception && !abilities.dual) states.push("perception");
-  if (abilities.projection) states.push("projection");
-  return states;
-}
-function canEnterAstralState(actor, state) {
-  return getAstralStates(actor).includes(state);
-}
-function aurasShowEssence() {
-  try {
-    return game.settings?.get(FLAG_SCOPE, SETTING_AURA_ESSENCE) === true;
-  } catch (err) {
-    return false;
-  }
-}
-function getTokenAura(token) {
-  const actor = token?.actor;
-  if (!actor || actor.type !== "character") return { look: "lifeless", vitality: 1 };
-  let vitality = 1;
-  if (aurasShowEssence()) {
-    const essence = Number(actor.system?.currentEssence ?? actor.system?.maxEssence ?? AURA_FULL_ESSENCE);
-    vitality = Math.min(1, Math.max(0, (Number.isFinite(essence) ? essence : AURA_FULL_ESSENCE) / AURA_FULL_ESSENCE));
-  }
-  return { look: perceivesAstral(token) ? "astral" : "aura", vitality };
-}
-function isAstralSightBlocked(origin, destination) {
-  const backends = CONFIG.Canvas.polygonBackends;
-  const level = canvas.level;
-  for (const type of ["move", "sight"]) {
-    const backend = backends[type];
-    if (backend?.testCollision(origin, destination, { type, mode: "any", level })) return true;
-  }
-  return false;
-}
-function currentViewers() {
-  const tokens = canvas.tokens?.placeables ?? [];
-  const controlled = tokens.filter((t) => t.controlled);
-  if (controlled.length > 0 || game.user?.isGM) return controlled;
-  return tokens.filter((t) => t.isOwner && t.document?.sight?.enabled);
-}
-function astralViewers() {
-  return currentViewers().filter((t) => perceivesAstral(t));
-}
-const ASTRAL_AURA_VERTEX = `
-precision mediump float;
-attribute vec2 aVertexPosition;
-uniform mat3 projectionMatrix;
-uniform vec4 inputSize;
-uniform vec4 outputFrame;
-varying vec2 vTextureCoord;
-
-void main(void) {
-  vec2 position = aVertexPosition * max(outputFrame.zw, vec2(0.0)) + outputFrame.xy;
-  gl_Position = vec4((projectionMatrix * vec3(position, 1.0)).xy, 0.0, 1.0);
-  vTextureCoord = aVertexPosition * (outputFrame.zw * inputSize.zw);
-}`;
-const ASTRAL_AURA_FRAGMENT = `
-precision mediump float;
-varying vec2 vTextureCoord;
-uniform sampler2D uSampler;
-uniform vec4 inputSize;
-uniform vec4 inputClamp;
-uniform vec3 auraColor;
-uniform float vitality;
-uniform float time;
-uniform float zoom;
-uniform float presence;
-uniform float alive;
-
-const float PI = 3.14159265359;
-const float DIST = 6.0;
-const float ANGLES = 10.0;
-
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-float inside(vec2 uv) {
-  return step(3.5, step(inputClamp.x, uv.x) + step(inputClamp.y, uv.y) + step(uv.x, inputClamp.z) + step(uv.y, inputClamp.w));
-}
-float shapeAlpha(vec2 uv) {
-  return texture2D(uSampler, uv).a * inside(uv);
-}
-
-void main(void) {
-  vec2 px = inputSize.zw * zoom;
-  vec2 np = vTextureCoord * inputSize.xy / (zoom * 11.0);
-
-  // A dream world: the whole shape sways, wide, slow and slightly chaotic
-  vec2 sway = vec2(
-    noise(np * 0.32 + vec2(time * 0.11, time * 0.07)) + 0.5 * noise(np * 0.7 - vec2(time * 0.05, time * 0.13)),
-    noise(np * 0.32 + vec2(31.7 - time * 0.09, 12.3 + time * 0.1)) + 0.5 * noise(np * 0.7 + vec2(7.1 + time * 0.12, -time * 0.06))
-  ) / 1.5 - 0.5;
-  vec2 uv = vTextureCoord + sway * px * mix(5.0, 9.0, presence) * alive;
-  vec4 src = texture2D(uSampler, uv) * inside(uv);
-
-  // How much of the shape lies around this pixel (1 deep inside, 0 far away)
-  float near = 0.0;
-  for (float i = 0.0; i < ANGLES; i++) {
-    float angle = i * 2.0 * PI / ANGLES;
-    vec2 dir = vec2(cos(angle), sin(angle)) * px * mix(1.3, 2.3, presence);
-    for (float d = 1.0; d <= DIST; d++) {
-      near += (DIST - d + 1.0) * smoothstep(0.5, 1.0, shapeAlpha(uv + dir * d));
-    }
-  }
-  near /= ANGLES * DIST * (DIST + 1.0) / 2.0;
-
-  // Slow breathing, slower and fainter as life drains away
-  float beat = 0.5 + 0.5 * sin(time * mix(0.55, 1.1, vitality));
-  float pulse = mix(1.0, mix(mix(0.6, 0.86, vitality), 1.0, beat), alive);
-
-  // The shape: aura colour with wide, soft waves of light and a brighter
-  // rim; only a faint trace of the original drawing is left
-  vec3 rgb = src.a > 0.0 ? src.rgb / src.a : vec3(0.0);
-  float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
-  float shade = mix(0.9, 1.03, smoothstep(0.05, 0.85, lum));
-  float flow = mix(1.0, 0.88 + 0.24 * noise(np * 0.45 + vec2(time * 0.08, -time * 0.06)), alive);
-  float rim = 1.0 + 0.9 * (1.0 - smoothstep(0.55, 1.0, near));
-  vec3 life = auraColor * mix(0.04, 1.0, pow(vitality, 1.3));
-  // A plain aura is faint; an astral form blazes
-  vec3 body = life * shade * flow * rim * pulse * mix(0.55, 1.3, presence);
-  // What is not alive has no aura and blends into the scenery: its drawing
-  // in muted tones, dark lines lifted enough to stay readable on a dark map
-  vec3 still = mix(vec3(0.13, 0.16, 0.24), vec3(0.4, 0.45, 0.56), smoothstep(0.1, 0.9, lum));
-  body = mix(still, body, alive);
-
-  // Decay: dark blotches creeping over the shape
-  // (the noise mostly lies in 0.2..0.85: spread the blotches evenly over the Essence range)
-  float n = 0.6 * noise(np + vec2(0.0, time * 0.12)) + 0.4 * noise(np * 2.3 - vec2(time * 0.09, 0.0));
-  float edge = mix(0.2, 0.85, vitality);
-  float decay = smoothstep(edge - 0.08, edge + 0.12, n) * (1.0 - smoothstep(0.9, 1.0, vitality));
-  body = mix(body, vec3(0.0), decay * 0.92);
-
-  // Halo outside the shape, its width drifting too (a dark smoke when there is no life left)
-  float drift = 0.75 + 0.5 * noise(np * 0.4 + vec2(-time * 0.07, time * 0.09));
-  float halo = near * (1.0 - smoothstep(0.35, 1.0, src.a)) * mix(1.1, 3.4, presence) * pulse * drift * alive;
-  halo = min(1.0 - src.a, halo);
-
-  // …and what is not alive is half transparent, part of the background
-  float opacity = mix(0.8, 1.0, alive);
-  gl_FragColor = vec4(body * src.a, src.a) * opacity + vec4(life * halo, halo);
-}`;
-function computeDiscCutout(rgba, width, height) {
-  const cx = width / 2, cy = height / 2, radius = Math.min(width, height) / 2;
-  if (radius < 16) return null;
-  const alphaAt = (x, y) => rgba[4 * (y * width + x) + 3];
-  const isWhite = (i) => {
-    const r = rgba[4 * i], g = rgba[4 * i + 1], b = rgba[4 * i + 2];
-    const min = Math.min(r, g, b);
-    return rgba[4 * i + 3] > 200 && min >= 225 && Math.max(r, g, b) - min <= 24;
-  };
-  for (const [x, y] of [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]]) {
-    if (alphaAt(x, y) > 32) return null;
-  }
-  const ANGLES = 64;
-  const pixelAt = (angle, r) => {
-    const x = Math.min(width - 1, Math.max(0, Math.round(cx + Math.cos(angle) * r - 0.5)));
-    const y = Math.min(height - 1, Math.max(0, Math.round(cy + Math.sin(angle) * r - 0.5)));
-    return y * width + x;
-  };
-  let opaqueRim = 0;
-  for (let k = 0; k < ANGLES; k++) if (rgba[4 * pixelAt(k * 2 * Math.PI / ANGLES, radius * 0.93) + 3] > 200) opaqueRim++;
-  if (opaqueRim < ANGLES * 0.9) return null;
-  const edges = [];
-  for (let k = 0; k < ANGLES; k++) {
-    const angle = k * 2 * Math.PI / ANGLES;
-    for (let r = radius * 0.99; r >= radius * 0.6; r -= 1) {
-      if ([0, 1, 2, 3, 4].every((step) => isWhite(pixelAt(angle, r - step)))) {
-        edges.push(r);
-        break;
-      }
-    }
-  }
-  if (edges.length < ANGLES * 0.6) return null;
-  edges.sort((a, b) => a - b);
-  const median = edges[Math.floor(edges.length / 2)];
-  const inner = Math.max(edges[Math.floor(edges.length * 0.2)], median - radius * 0.06) - 1.5;
-  const innerSq = inner * inner;
-  const distSq = (i) => {
-    const dx = i % width + 0.5 - cx, dy = Math.floor(i / width) + 0.5 - cy;
-    return dx * dx + dy * dy;
-  };
-  const background = new Uint8Array(width * height);
-  const queue = [];
-  const seedSq = (inner - 3) * (inner - 3);
-  for (let i = 0; i < width * height; i++) {
-    const d = distSq(i);
-    if (d <= innerSq && d >= seedSq && isWhite(i)) {
-      background[i] = 1;
-      queue.push(i);
-    }
-  }
-  while (queue.length > 0) {
-    const i = queue.pop();
-    const x = i % width;
-    for (const j of [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, i - width, i + width]) {
-      if (j < 0 || j >= width * height || background[j] || distSq(j) > innerSq || !isWhite(j)) continue;
-      background[j] = 1;
-      queue.push(j);
-    }
-  }
-  const alpha = new Uint8ClampedArray(width * height);
-  let kept = 0, area = 0;
-  for (let i = 0; i < width * height; i++) {
-    if (distSq(i) > innerSq) continue;
-    area++;
-    if (background[i]) continue;
-    let a = rgba[4 * i + 3];
-    const x = i % width;
-    const touchesBackground = x > 0 && background[i - 1] || x < width - 1 && background[i + 1] || i >= width && background[i - width] || i + width < width * height && background[i + width];
-    if (touchesBackground) {
-      const min = Math.min(rgba[4 * i], rgba[4 * i + 1], rgba[4 * i + 2]);
-      a *= Math.min(1, Math.max(0.2, (255 - min) / 70));
-    }
-    alpha[i] = a;
-    if (a > 0) kept++;
-  }
-  if (kept < area * 0.03 || kept > area * 0.97) return null;
-  return alpha;
-}
-const cutoutTextures = /* @__PURE__ */ new WeakMap();
-const CUTOUT_MAX_PIXELS = 1024 * 1024;
-function getCutoutTexture(texture) {
-  const base = texture?.baseTexture;
-  if (!base?.valid) return null;
-  if (cutoutTextures.has(base)) return cutoutTextures.get(base);
-  let cutout = null;
-  try {
-    const source = base.resource?.source;
-    const width = base.realWidth, height = base.realHeight;
-    const wholeImage = texture.frame?.width === base.width && texture.frame?.height === base.height;
-    const isVideo = typeof HTMLVideoElement !== "undefined" && source instanceof HTMLVideoElement;
-    if (source && !isVideo && wholeImage && width * height <= CUTOUT_MAX_PIXELS) {
-      const element = document.createElement("canvas");
-      element.width = width;
-      element.height = height;
-      const context = element.getContext("2d", { willReadFrequently: true });
-      context.drawImage(source, 0, 0, width, height);
-      const image = context.getImageData(0, 0, width, height);
-      const alpha = computeDiscCutout(image.data, width, height);
-      if (alpha) {
-        for (let i = 0; i < alpha.length; i++) image.data[4 * i + 3] = alpha[i];
-        context.putImageData(image, 0, 0);
-        cutout = PIXI.Texture.from(element, { resolution: base.resolution });
-      }
-    }
-  } catch (err) {
-    cutout = null;
-  }
-  cutoutTextures.set(base, cutout);
-  return cutout;
-}
-const shownCutouts = /* @__PURE__ */ new WeakMap();
-const cutoutReasons = /* @__PURE__ */ new WeakMap();
-function requestCutout(token, reason, active) {
-  const mesh = token?.mesh;
-  if (!mesh) return;
-  let reasons = cutoutReasons.get(mesh);
-  if (!reasons) cutoutReasons.set(mesh, reasons = /* @__PURE__ */ new Set());
-  if (active) reasons.add(reason);
-  else reasons.delete(reason);
-  const shown = shownCutouts.get(mesh);
-  const cutout = reasons.size > 0 && !token.hasDynamicRing ? getCutoutTexture(token.texture) : null;
-  if (cutout) {
-    if (mesh.texture !== cutout) mesh.texture = cutout;
-    shownCutouts.set(mesh, cutout);
-  } else if (shown) {
-    if (mesh.texture === shown) mesh.texture = token.texture ?? PIXI.Texture.EMPTY;
-    shownCutouts.delete(mesh);
-  }
-}
-let AstralAuraFilterClass = null;
-function getAstralAuraFilterClass() {
-  if (AstralAuraFilterClass) return AstralAuraFilterClass;
-  class AstralAuraFilter extends PIXI.Filter {
-    constructor() {
-      super(ASTRAL_AURA_VERTEX, ASTRAL_AURA_FRAGMENT, { auraColor: [1, 1, 1], vitality: 1, time: 0, zoom: 1, presence: 0, alive: 1 });
-      this.padding = 30;
-    }
-    /** Start time of this token's animation, in seconds: tokens don't move in sync */
-    timeOffset = 0;
-    apply(filterManager, input, output, clearMode) {
-      const uniforms = this.uniforms;
-      uniforms.zoom = Math.min(2, Math.max(0.35, canvas.stage?.worldTransform?.d ?? 1));
-      uniforms.time = this.timeOffset + (canvas.photosensitiveMode ? 0 : canvas.app.ticker.lastTime / 1e3 * AURA_ANIMATION_SPEED % 3600);
-      filterManager.applyFilter(this, input, output, clearMode);
-    }
-  }
-  AstralAuraFilterClass = AstralAuraFilter;
-  return AstralAuraFilterClass;
-}
-function auraTimeOffset(tokenId) {
-  let hash = 0;
-  for (const char of String(tokenId ?? "")) hash = (hash * 31 + char.charCodeAt(0)) % 6e4;
-  return hash / 100;
-}
-const auraFilters = /* @__PURE__ */ new WeakMap();
-function setAura(token, aura) {
-  const mesh = token.mesh;
-  if (!mesh) return;
-  let filter = auraFilters.get(mesh);
-  const filters = mesh.filters ?? [];
-  requestCutout(token, "aura", !!aura);
-  if (!aura) {
-    if (filter && filters.includes(filter)) mesh.filters = filters.filter((f) => f !== filter);
-    return;
-  }
-  if (!filter) {
-    filter = new (getAstralAuraFilterClass())();
-    filter.timeOffset = auraTimeOffset(token.id);
-    auraFilters.set(mesh, filter);
-  }
-  filter.uniforms.auraColor = aura.look === "astral" ? ASTRAL_FORM_COLOR : AURA_COLOR;
-  filter.uniforms.presence = aura.look === "astral" ? 1 : 0;
-  filter.uniforms.alive = aura.look === "lifeless" ? 0 : 1;
-  filter.uniforms.vitality = aura.vitality;
-  if (!filters.includes(filter)) mesh.filters = [filter, ...filters];
-}
-function getCanvasTintFilter() {
-  if (!canvasTintFilter) {
-    const d = TINT_DESATURATION;
-    const grey = [0.3, 0.59, 0.11];
-    const matrix = [];
-    for (let c = 0; c < 3; c++) {
-      for (let i = 0; i < 3; i++) matrix.push(TINT_COLOR[c] * ((1 - d) * (i === c ? 1 : 0) + d * grey[i]));
-      matrix.push(0, 0);
-    }
-    matrix.push(0, 0, 0, 1, 0);
-    canvasTintFilter = new PIXI.ColorMatrixFilter();
-    canvasTintFilter.matrix = matrix;
-  }
-  return canvasTintFilter;
-}
-function setCanvasTint(active) {
-  const group = canvas.environment;
-  if (!group) return;
-  const filter = getCanvasTintFilter();
-  const filters = group.filters ?? [];
-  const has = filters.includes(filter);
-  if (active && !has) group.filters = [...filters, filter];
-  else if (!active && has) group.filters = filters.filter((f) => f !== filter);
-}
-function refreshAstralAuras() {
-  if (!canvas?.ready) return;
-  const viewers = astralViewers();
-  setCanvasTint(viewers.length > 0);
-  for (const token of canvas.tokens.placeables) {
-    const aura = viewers.length > 0 && token.visible ? getTokenAura(token) : null;
-    const inAstralSight = !!aura && viewers.some((viewer) => viewer === token || !isAstralSightBlocked(viewer.center, token.center));
-    setAura(token, inAstralSight ? aura : null);
-  }
-}
-function canSeeAstralForm(target) {
-  if (target.controlled) return true;
-  if (target.isOwner && !game.user?.isGM) return true;
-  const viewers = currentViewers();
-  if (viewers.length === 0 && game.user?.isGM) return true;
-  const bodyTokenId = target.document?.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM)?.bodyTokenId;
-  return viewers.some(
-    (v) => v.id === bodyTokenId || // a body always sees its own astral form
-    perceivesAstral(v) && !isAstralSightBlocked(v.center, target.center)
-  );
-}
-function selectNewAstralForm(tokenDoc) {
-  const bodyTokenId = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM)?.bodyTokenId;
-  const body = bodyTokenId ? canvas.tokens?.get(bodyTokenId) : null;
-  if (!body?.controlled) return;
-  setTimeout(() => {
-    const form = canvas.tokens?.get(tokenDoc.id);
-    if (form?.isOwner) form.control({ releaseOthers: true });
-  }, 100);
-}
-function registerAstralCanvasClasses() {
-  const BaseToken = CONFIG.Token.objectClass;
-  class SRA2Token extends BaseToken {
-    get isVisible() {
-      const visible = super.isVisible;
-      if (!visible || !isAstralFormToken(this)) return visible;
-      if (this.isPreview) return true;
-      return canSeeAstralForm(this);
-    }
-    /** An astral form sheds no light on the physical plane */
-    _isLightSource() {
-      if (isAstralFormToken(this)) return false;
-      return super._isLightSource();
-    }
-    constrainMovementPath(waypoints, options = {}) {
-      if (isAstralFormToken(this)) options = { ...options, ignoreWalls: true };
-      return super.constrainMovementPath(waypoints, options);
-    }
-  }
-  CONFIG.Token.objectClass = SRA2Token;
-  const { NONE, NORMAL } = globalThis.CONST.EDGE_SENSE_TYPES;
-  const isSeeThroughSolid = (edge) => edge.move !== NONE && edge.sight !== NORMAL;
-  const BaseSweep = CONFIG.Canvas.polygonBackends.sight;
-  class AstralSightPolygon extends BaseSweep {
-    _testEdgeInclusion(edge, edgeTypes) {
-      const config = this.config;
-      if (config?.sra2Astral && isSeeThroughSolid(edge)) {
-        const type = config.type;
-        config.type = "move";
-        try {
-          return super._testEdgeInclusion(edge, edgeTypes);
-        } finally {
-          config.type = type;
-        }
-      }
-      return super._testEdgeInclusion(edge, edgeTypes);
-    }
-    _identifyEdges() {
-      super._identifyEdges();
-      if (!this.config?.sra2Astral) return;
-      for (const edge of this.edges) {
-        if (isSeeThroughSolid(edge)) edge.sight = NORMAL;
-      }
-    }
-  }
-  CONFIG.Canvas.polygonBackends.sight = AstralSightPolygon;
-  const BaseVisionSource = CONFIG.Canvas.visionSourceClass;
-  class SRA2VisionSource extends BaseVisionSource {
-    _getPolygonConfiguration() {
-      const config = super._getPolygonConfiguration();
-      if (isAstralFormToken(this.object)) {
-        config.sra2Astral = true;
-        config.useThreshold = false;
-      }
-      return config;
-    }
-  }
-  CONFIG.Canvas.visionSourceClass = SRA2VisionSource;
-}
-function actorTokensForUser(actor, userId) {
-  if (actor.isToken) return actor.token ? [actor.token] : [];
-  if (actor.system?.astralState !== "projection") return actor.getDependentTokens();
-  const sceneId = game.users?.get(userId)?.viewedScene;
-  const scene = sceneId ? game.scenes?.get(sceneId) : null;
-  return scene ? actor.getDependentTokens({ scenes: scene }) : [];
-}
-async function syncAstralFormTokens(actor, userId) {
-  for (const tokenDoc of actorTokensForUser(actor, userId)) {
-    const scene = tokenDoc.parent;
-    if (!scene?.tokens.has(tokenDoc.id)) continue;
-    const state = tokenDoc.actor?.system?.astralState;
-    const form = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM);
-    if (form) {
-      if (state === "projection") continue;
-      const body = scene.tokens.get(form.bodyTokenId);
-      await tokenDoc.delete({ [OPTION_ASTRAL_SYNC]: true });
-      if (body) {
-        await body.unsetFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
-        if (body.actor && body.actor.system?.astralState !== state) await body.actor.update({ "system.astralState": state });
-      }
-      continue;
-    }
-    const formTokenId = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
-    const existingForm = (formTokenId ? scene.tokens.get(formTokenId) : null) ?? scene.tokens.find((t) => t.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM)?.bodyTokenId === tokenDoc.id) ?? null;
-    if (state === "projection") {
-      if (existingForm) continue;
-      const data = tokenDoc.toObject();
-      delete data._id;
-      data.x += scene.grid.size * (tokenDoc.width ?? 1);
-      data.name = `${tokenDoc.name} (${game.i18n.localize("SRA2.ASTRAL.FORM")})`;
-      data.alpha = ASTRAL_FORM_ALPHA;
-      if (data.flags?.[FLAG_SCOPE]) delete data.flags[FLAG_SCOPE][FLAG_ASTRAL_FORM_TOKEN];
-      foundry.utils.setProperty(data, `flags.${FLAG_SCOPE}.${FLAG_ASTRAL_FORM}`, { bodyTokenId: tokenDoc.id });
-      const [created] = await scene.createEmbeddedDocuments("Token", [data], { sra2SkipFeatChoice: true });
-      if (created) await tokenDoc.setFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN, created.id);
-    } else if (formTokenId || existingForm) {
-      if (existingForm) await existingForm.delete({ [OPTION_ASTRAL_SYNC]: true });
-      if (formTokenId) await tokenDoc.unsetFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
-    }
-  }
-}
-const astralFormSyncQueue = /* @__PURE__ */ new Map();
-function queueAstralFormSync(actor, userId) {
-  const key = actor.uuid ?? actor.id;
-  const previous = astralFormSyncQueue.get(key) ?? Promise.resolve();
-  const run = previous.catch(() => void 0).then(() => syncAstralFormTokens(actor, userId));
-  astralFormSyncQueue.set(key, run);
-  const release = () => {
-    if (astralFormSyncQueue.get(key) === run) astralFormSyncQueue.delete(key);
-  };
-  run.then(release, release);
-  return run;
-}
-async function onAstralFormDeleted(tokenDoc) {
-  const bodyTokenId = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM)?.bodyTokenId;
-  const body = bodyTokenId ? tokenDoc.parent?.tokens.get(bodyTokenId) : null;
-  if (!body) return;
-  if (body.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN)) await body.unsetFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
-  if (isAstrallyProjected(body.actor)) await body.actor.update({ "system.astralState": "physical" });
-}
-async function onProjectingBodyDeleted(tokenDoc, formTokenId) {
-  const form = tokenDoc.parent?.tokens.get(formTokenId);
-  if (form) await form.delete({ [OPTION_ASTRAL_SYNC]: true });
-  const actor = tokenDoc.actorLink ? game.actors?.get(tokenDoc.actorId) : null;
-  if (actor && isAstrallyProjected(actor)) await actor.update({ "system.astralState": "physical" });
-}
-function isAstralFormRunner(userId) {
-  const gm = game.users?.activeGM;
-  return gm ? gm.isSelf : userId === game.user?.id;
-}
-function refreshAstralVisibility() {
-  if (!canvas?.ready) return;
-  canvas.perception.update({ initializeVision: true, refreshVision: true });
-  for (const token of canvas.tokens.placeables) {
-    token.renderFlags.set({ refreshVisibility: true, refreshState: true });
-    const light = token.document?.light;
-    if (light?.dim || light?.bright) token.initializeLightSource();
-  }
-}
-let pulseElapsedMs = 0;
-let pulseRegistered = false;
-function animateAstralForms() {
-  if (!canvas?.ready || !canvas.tokens) return;
-  pulseElapsedMs += canvas.app.ticker.deltaMS;
-  for (const token of canvas.tokens.placeables) {
-    if (!token.visible || !token.mesh || !isAstralFormToken(token)) continue;
-    const elapsed = pulseElapsedMs + auraTimeOffset(token.id) * 1e3;
-    const wave = 0.5 + 0.5 * Math.sin(elapsed / PULSE_PERIOD_MS * 2 * Math.PI);
-    const factor = PULSE_MIN + (1 - PULSE_MIN) * wave;
-    const opacity = isProjectionFormToken(token) ? 1 : ASTRAL_FORM_ALPHA;
-    token.mesh.alpha = token.alpha * (token.document.alpha ?? 1) * opacity * factor;
-  }
-}
-function debounceWithMaxWait(callback, delay, maxWait) {
-  let timer = null;
-  let firstCall = 0;
-  return () => {
-    const now = Date.now();
-    if (timer === null) firstCall = now;
-    else clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      callback();
-    }, Math.max(0, Math.min(delay, firstCall + maxWait - now)));
-  };
-}
-const REFRESH_DELAY_MS = 50;
-const REFRESH_MAX_WAIT_MS = 150;
-const scheduleAuraRefresh = debounceWithMaxWait(() => refreshAstralAuras(), REFRESH_DELAY_MS, REFRESH_MAX_WAIT_MS);
-const scheduleAstralFormVisibilityRefresh = debounceWithMaxWait(() => {
-  for (const token of canvas.tokens?.placeables ?? []) {
-    if (isAstralFormToken(token)) token.renderFlags.set({ refreshVisibility: true });
-  }
-}, REFRESH_DELAY_MS, REFRESH_MAX_WAIT_MS);
-function registerAstralSettings() {
-  game.settings.register(FLAG_SCOPE, SETTING_AURA_ESSENCE, {
-    name: "SRA2.SETTINGS.AURA_ESSENCE.TITLE",
-    hint: "SRA2.SETTINGS.AURA_ESSENCE.DESC",
-    scope: "world",
-    config: true,
-    type: Boolean,
-    default: false,
-    onChange: () => scheduleAuraRefresh()
-  });
-}
-function registerAstralVisionHooks() {
-  Hooks.on("canvasReady", () => {
-    if (pulseRegistered) return;
-    canvas.app.ticker.add(animateAstralForms);
-    pulseRegistered = true;
-  });
-  for (const hook of ["sightRefresh", "createWall", "updateWall", "deleteWall"]) {
-    Hooks.on(hook, () => scheduleAstralFormVisibilityRefresh());
-  }
-  for (const hook of ["sightRefresh", "controlToken", "createWall", "updateWall", "deleteWall", "createToken", "deleteToken"]) {
-    Hooks.on(hook, () => scheduleAuraRefresh());
-  }
-  Hooks.on("refreshToken", (_token, flags) => {
-    if (flags?.refreshVisibility || flags?.refreshPosition || flags?.refreshMesh) scheduleAuraRefresh();
-    if (flags?.refreshPosition) scheduleAstralFormVisibilityRefresh();
-  });
-  Hooks.on("preUpdateActor", (_actor, changes) => {
-    if (["projection", "astral"].includes(foundry.utils.getProperty(changes, "system.astralState"))) {
-      foundry.utils.setProperty(changes, "system.connectionMode", "disconnected");
-    }
-  });
-  Hooks.on("updateActor", (actor, changes, _options, userId) => {
-    if (changes?.system?.maxEssence !== void 0) scheduleAuraRefresh();
-    if (changes?.system?.astralState === void 0) return;
-    if (isAstralFormRunner(userId)) {
-      queueAstralFormSync(actor, userId).catch((err) => {
-        console.error("SRA2 | Astral projection: could not sync the astral form token", err);
-        ui.notifications?.error(game.i18n.localize("SRA2.ASTRAL.FORM_SYNC_ERROR"));
-      });
-    }
-    refreshAstralVisibility();
-    scheduleAuraRefresh();
-  });
-  Hooks.on("createToken", (tokenDoc) => {
-    if (isProjectionFormToken(tokenDoc)) selectNewAstralForm(tokenDoc);
-  });
-  Hooks.on("deleteToken", (tokenDoc, options, userId) => {
-    if (options?.[OPTION_ASTRAL_SYNC]) return;
-    if (!isAstralFormRunner(userId)) return;
-    const formTokenId = tokenDoc.getFlag(FLAG_SCOPE, FLAG_ASTRAL_FORM_TOKEN);
-    const ending = isProjectionFormToken(tokenDoc) ? onAstralFormDeleted(tokenDoc) : formTokenId ? onProjectingBodyDeleted(tokenDoc, formTokenId) : null;
-    ending?.catch((err) => console.error("SRA2 | Astral projection: could not end the projection", err));
-  });
-  Hooks.on("controlToken", () => {
-    for (const token of canvas.tokens?.placeables ?? []) token.renderFlags.set({ refreshVisibility: true });
-  });
-  const onItemChange = (item, userId) => {
-    const actor = item.parent;
-    if (actor?.documentName !== "Actor") return;
-    scheduleAuraRefresh();
-    if (userId !== game.user?.id || item.type !== "feat") return;
-    const state = actor.system?.astralState;
-    if (state && state !== "physical" && !canEnterAstralState(actor, state)) {
-      actor.update({ "system.astralState": "physical" }).catch((err) => console.error("SRA2 | Astral state: could not return to physical", err));
-    }
-  };
-  Hooks.on("createItem", (item, _options, userId) => onItemChange(item, userId));
-  Hooks.on("updateItem", (item, _changes, _options, userId) => onItemChange(item, userId));
-  Hooks.on("deleteItem", (item, _options, userId) => onItemChange(item, userId));
-}
 class CharacterSheet extends ActorSheet {
   /** Active section for tabbed navigation */
   _activeSection = "identity";
@@ -8061,11 +8290,14 @@ class CharacterSheet extends ActorSheet {
     const allFeats = enrichFeats(rawFeats, actorStrength, calculateFinalDamageValue, this.actor);
     const linkedVehicles = await this._loadLinkedVehicles(actorStrength, allFeats);
     this._enrichFeatsByType(context, allFeats, linkedVehicles);
+    context.linkedCreatures = await this._loadLinkedCreatures();
     this._loadSkillsAndSpecializations(context);
     context.activeSection = this._activeSection;
     context.isGM = game.user?.isGM ?? false;
     const damage = systemData.damage || {};
     context.hasSevereDamage = (Array.isArray(damage.severe) ? damage.severe : [false]).some((b) => b);
+    context.ignoreSevereWound = systemData.ignoreSevereWound === true;
+    context.showIgnoreSevereWound = context.hasSevereDamage || context.ignoreSevereWound;
     return context;
   }
   _initializeDamageArrays(_context, systemData) {
@@ -8223,6 +8455,38 @@ class CharacterSheet extends ActorSheet {
       }
     }
     return linkedVehicles;
+  }
+  /**
+   * Creatures linked to the character (spirits, sprites, companions…): actors
+   * of their own, listed with what matters at a glance. One that no longer
+   * exists is skipped.
+   */
+  async _loadLinkedCreatures() {
+    const creatures = [];
+    for (const uuid of this.actor.system.linkedCreatures || []) {
+      try {
+        const creature = await fromUuid(uuid);
+        if (!creature || creature.documentName !== "Actor") continue;
+        const damage = creature.system?.damage || {};
+        const entry = {
+          uuid: creature.uuid,
+          name: creature.name,
+          img: creature.img,
+          hasSevereDamage: hasSevereWound(creature),
+          isIncapacitating: damage.incapacitating === true
+        };
+        if (getAstralAbilities(creature).astralBeing) {
+          const inAstralForm = creature.system?.astralState === "astral";
+          entry.stateIcon = inAstralForm ? "fa-ghost" : "fa-person";
+          entry.stateLabel = `SRA2.CHARACTER.ASTRAL_STATE.${inAstralForm ? "ASTRAL" : "MATERIALIZED"}`;
+        }
+        creatures.push(entry);
+      } catch (error) {
+        console.warn(`Failed to load linked creature ${uuid}:`, error);
+      }
+    }
+    creatures.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    return creatures;
   }
   _enrichFeatsByType(context, allFeats, linkedVehicles) {
     const cyberdeckFeats = allFeats.filter((feat2) => feat2.system.featType === "cyberdeck");
@@ -8603,6 +8867,8 @@ class CharacterSheet extends ActorSheet {
     bindClick('[data-action="open-vehicle"]', this._onOpenVehicle.bind(this));
     bindClick('[data-action="unlink-vehicle"]', this._onUnlinkVehicle.bind(this));
     bindClick('[data-action="set-vehicle-control-mode"]', this._onSetVehicleControlMode.bind(this));
+    bindClick('[data-action="open-creature"]', this._onOpenCreature.bind(this));
+    bindClick('[data-action="unlink-creature"]', this._onUnlinkCreature.bind(this));
     bindClick('[data-action="set-character-connection-mode"]', this._onSetConnectionMode.bind(this));
     el.querySelectorAll('[data-action="show-connection-mode-menu"], [data-action="show-connection-mode-menu-header"]').forEach((elem) => {
       elem.addEventListener("click", (event) => {
@@ -8644,6 +8910,7 @@ class CharacterSheet extends ActorSheet {
     bindChange('input[name^="system.anarchySpent"]', this._onAnarchyChange.bind(this));
     bindChange('input[name^="system.tempAnarchySpent"]', this._onTempAnarchyChange.bind(this));
     bindClick('[data-action="add-temp-anarchy"]', this._onAddTempAnarchy.bind(this));
+    bindClick('[data-action="toggle-ignore-severe-wound"]', this._onToggleIgnoreSevereWound.bind(this));
     bindClick('[data-action="increase-fw-malus"]', this._onChangeFwMalus.bind(this, 1));
     bindClick('[data-action="decrease-fw-malus"]', this._onChangeFwMalus.bind(this, -1));
     bindClick('[data-action="increase-att-malus"]', this._onChangeAttMalus.bind(this, 1));
@@ -8790,6 +9057,34 @@ class CharacterSheet extends ActorSheet {
       console.warn("Could not update vehicle token prototype:", error);
     }
     ui.notifications?.info(game.i18n.localize("SRA2.FEATS.VEHICLE_UNLINKED"));
+  }
+  /**
+   * Open the sheet of a linked creature
+   */
+  async _onOpenCreature(event) {
+    event.preventDefault();
+    const creatureUuid = event.currentTarget.dataset.creatureUuid;
+    if (!creatureUuid) return;
+    try {
+      const creature = await fromUuid(creatureUuid);
+      creature?.sheet?.render(true);
+    } catch (error) {
+      console.error("Error opening creature sheet:", error);
+      ui.notifications?.error(game.i18n.localize("SRA2.CREATURE.OPEN_SHEET_ERROR"));
+    }
+  }
+  /**
+   * Unlink a creature from the character. Its actor is left alone.
+   */
+  async _onUnlinkCreature(event) {
+    event.preventDefault();
+    const creatureUuid = event.currentTarget.dataset.creatureUuid;
+    if (!creatureUuid) return;
+    const linkedCreatures = this.actor.system.linkedCreatures || [];
+    await this.actor.update({
+      "system.linkedCreatures": linkedCreatures.filter((uuid) => uuid !== creatureUuid)
+    });
+    ui.notifications?.info(game.i18n.localize("SRA2.CREATURE.UNLINKED"));
   }
   async _onSetConnectionMode(event) {
     event.preventDefault();
@@ -9070,7 +9365,7 @@ class CharacterSheet extends ActorSheet {
    */
   _onDragStart(event) {
     const itemId = event.currentTarget.dataset.itemId;
-    const vehicleUuid = event.currentTarget.dataset.vehicleUuid;
+    const vehicleUuid = event.currentTarget.dataset.vehicleUuid || event.currentTarget.dataset.creatureUuid;
     if (vehicleUuid) {
       const dragData2 = {
         type: "Actor",
@@ -9527,8 +9822,14 @@ class CharacterSheet extends ActorSheet {
     this.render(false);
   }
   /**
-   * Handle cyberdeck damage tracker checkbox changes
+   * Toggle "severe wound ignored" (Stim patch…): while on, the character's
+   * rolls are no longer forced to disadvantage by its severe wound.
    */
+  async _onToggleIgnoreSevereWound(event) {
+    event.preventDefault();
+    const current = this.actor.system.ignoreSevereWound === true;
+    await this.actor.update({ "system.ignoreSevereWound": !current });
+  }
   /**
    * Handle firewall malus increase/decrease (from Acid ICE)
    */
@@ -9830,12 +10131,14 @@ class CharacterSheet extends ActorSheet {
     }
   }
   /**
-   * Handle rolling vehicle autopilot
+   * Handle rolling one of a linked vehicle's own attributes: Autopilot or
+   * Handling (data-vehicle-attribute, Autopilot by default)
    */
   async _onRollVehicleAutopilot(event) {
     event.preventDefault();
     const element = event.currentTarget;
     const vehicleUuid = element.dataset.vehicleUuid;
+    const attribute = element.dataset.vehicleAttribute === "handling" ? "handling" : "autopilot";
     if (!vehicleUuid) {
       console.error("SRA2 | Missing vehicle UUID");
       return;
@@ -9846,35 +10149,17 @@ class CharacterSheet extends ActorSheet {
         ui.notifications?.error(game.i18n.localize("SRA2.VEHICLE.INVALID_VEHICLE"));
         return;
       }
-      const autopilot = vehicleActor.system?.attributes?.autopilot || 0;
-      if (autopilot <= 0) {
+      const label = game.i18n.localize(
+        attribute === "autopilot" ? "SRA2.FEATS.VEHICLE.AUTOPILOT_SHORT" : VEHICLE_ROLL_ATTRIBUTES[attribute]
+      );
+      const rollRequestData = prepareVehicleAttributeRollRequest(vehicleActor, attribute, label);
+      if (!rollRequestData) {
         ui.notifications?.warn(game.i18n.localize("SRA2.ATTRIBUTES.NO_DICE"));
         return;
       }
-      const vehicleName = vehicleActor.name || "Vehicle";
-      const autopilotLabel = game.i18n.localize("SRA2.FEATS.VEHICLE.AUTOPILOT_SHORT");
-      const rrSources = [];
-      const vehicleRRList = vehicleActor.system.rrList || [];
-      vehicleRRList.forEach((rrEntry) => {
-        const rrTarget = rrEntry.rrTarget || "";
-        const targetsAutopilot = rrEntry.rrType === "attribute" && rrTarget === "autopilot";
-        if ((targetsAutopilot || !rrTarget) && (rrEntry.rrValue || 0) > 0) {
-          rrSources.push({ featName: vehicleActor.name || "Vehicle", rrValue: rrEntry.rrValue || 0 });
-        }
-      });
-      handleRollRequest({
-        itemType: "attribute",
-        itemName: `${autopilotLabel} (${vehicleName})`,
-        skillName: autopilotLabel,
-        skillLevel: autopilot,
-        linkedAttribute: "autopilot",
-        actorId: vehicleActor.id,
-        actorUuid: vehicleActor.uuid,
-        actorName: vehicleName,
-        rrList: rrSources
-      });
+      handleRollRequest(rollRequestData);
     } catch (error) {
-      console.error("SRA2 | Error rolling vehicle autopilot:", error);
+      console.error("SRA2 | Error rolling vehicle attribute:", error);
       ui.notifications?.error(game.i18n.localize("SRA2.VEHICLE.ROLL_ERROR"));
     }
   }
@@ -10691,6 +10976,7 @@ class CharacterSheetV2 extends CharacterSheet {
     const element = event.currentTarget;
     const itemId = element.dataset.itemId;
     const vehicleUuid = element.dataset.vehicleUuid;
+    const creatureUuid = element.dataset.creatureUuid;
     const sheetEl = this.element instanceof HTMLElement ? this.element : this.element?.[0];
     if (!sheetEl) return;
     sheetEl.querySelectorAll(".context-menu.active").forEach((m) => m.classList.remove("active"));
@@ -10707,6 +10993,9 @@ class CharacterSheetV2 extends CharacterSheet {
       if (!menu) {
         menu = sheetEl.querySelector(`.context-menu[data-vehicle-uuid="${vehicleUuid}"]`);
       }
+    } else if (creatureUuid) {
+      const row = element.closest(".row");
+      menu = row?.querySelector(`.context-menu[data-creature-uuid="${creatureUuid}"]`);
     } else {
       return;
     }
@@ -11246,6 +11535,7 @@ class VehicleSheet extends ActorSheet {
       );
       handleRollRequest(rollRequestData);
     }));
+    el.querySelectorAll('[data-action="roll-vehicle-attribute"]').forEach((elem) => elem.addEventListener("click", this._onRollVehicleAttribute.bind(this)));
     el.querySelectorAll(".vehicle-type-select").forEach((elem) => elem.addEventListener("change", this._onVehicleTypeChange.bind(this)));
     el.querySelectorAll('input[name="system.autopilotBonus"], input[name="system.speedBonus"], input[name="system.handlingBonus"], input[name="system.armorBonus"]').forEach((elem) => elem.addEventListener("change", this._onBonusChange.bind(this)));
     el.querySelectorAll('input[name="system.isFixed"], input[name="system.isFlying"], input[name="system.weaponMountImprovement"], input[name="system.autopilotUnlocked"], input[name="system.additionalDroneCount"]').forEach((elem) => elem.addEventListener("change", this._onOptionChange.bind(this)));
@@ -11421,6 +11711,25 @@ class VehicleSheet extends ActorSheet {
       }
     }));
     enableSectionNavigation(html);
+  }
+  /**
+   * Roll a test with one of the vehicle's own attributes (Autopilot, Handling)
+   */
+  _onRollVehicleAttribute(event) {
+    event.preventDefault();
+    const attribute = event.currentTarget.dataset.attribute;
+    const labelKey = VEHICLE_ROLL_ATTRIBUTES[attribute];
+    if (!labelKey) return;
+    const rollRequestData = prepareVehicleAttributeRollRequest(
+      this.actor,
+      attribute,
+      game.i18n.localize(labelKey)
+    );
+    if (!rollRequestData) {
+      ui.notifications?.warn(game.i18n.localize("SRA2.ATTRIBUTES.NO_DICE"));
+      return;
+    }
+    handleRollRequest(rollRequestData);
   }
   /**
    * Handle section navigation
@@ -12080,7 +12389,54 @@ class ServerSheet extends ActorSheet {
     }));
   }
 }
-const SYSTEM_ID = "sra2";
+class DeviceSheet extends ActorSheet {
+  static get defaultOptions() {
+    return foundry.utils.mergeObject(super.defaultOptions, {
+      classes: ["sra2", "sheet", "actor", "device"],
+      template: "systems/sra2/templates/actor-device-sheet.hbs",
+      width: 600,
+      height: 620,
+      tabs: [],
+      dragDrop: [],
+      submitOnChange: false
+    });
+  }
+  /**
+   * Handle form submission to update actor data. A device that still has the
+   * picture of its type follows the type when it changes.
+   */
+  async _updateObject(_event, formData) {
+    const expandedData = handleSheetUpdate(this.actor, formData);
+    const newType = expandedData.system?.deviceType;
+    if (newType && newType !== this.actor.system.deviceType && isDefaultDeviceImg(this.actor.img)) {
+      const img = getDeviceTypeImg(newType);
+      expandedData.img = img;
+      const tokenImg = this.actor.prototypeToken?.texture?.src;
+      if (isDefaultDeviceImg(tokenImg)) expandedData["prototypeToken.texture.src"] = img;
+    }
+    return this.actor.update(expandedData);
+  }
+  getData() {
+    const context = super.getData();
+    const system = this.actor.system;
+    context.system = system;
+    context.deviceTypes = DEVICE_TYPES;
+    context.deviceTypeIcon = DEVICE_TYPES[system.deviceType]?.icon ?? DEVICE_TYPES.other.icon;
+    context.indexMin = DEVICE_INDEX_MIN;
+    context.indexMax = DEVICE_INDEX_MAX;
+    context.isGM = game.user?.isGM ?? false;
+    context.isOutOfOrder = system.damage?.incapacitating === true;
+    return context;
+  }
+  activateListeners(html) {
+    super.activateListeners(html);
+    const el = html[0];
+    el.querySelectorAll(
+      '.damage-track input[type="checkbox"], select[name="system.deviceType"], input[name="system.index"], input[name="system.connected"]'
+    ).forEach((elem) => elem.addEventListener("change", () => this.submit()));
+  }
+}
+const SYSTEM_ID$1 = "sra2";
 const THERMOGRAPHIC_ID = "sra2Thermographic";
 const LOW_LIGHT_ID = "sra2LowLight";
 const SETTING_SCENERY = "thermographicScenery";
@@ -12131,7 +12487,7 @@ function hasAmbientLight() {
 }
 function showsScenery() {
   try {
-    return game.settings?.get(SYSTEM_ID, SETTING_SCENERY) !== false;
+    return game.settings?.get(SYSTEM_ID$1, SETTING_SCENERY) !== false;
   } catch (err) {
     return true;
   }
@@ -12373,7 +12729,7 @@ function refreshEnhancedVision() {
   canvas.perception.update({ refreshVision: true });
 }
 function registerEnhancedVisionSettings() {
-  game.settings.register(SYSTEM_ID, SETTING_SCENERY, {
+  game.settings.register(SYSTEM_ID$1, SETTING_SCENERY, {
     name: "SRA2.SETTINGS.THERMOGRAPHIC_SCENERY.TITLE",
     hint: "SRA2.SETTINGS.THERMOGRAPHIC_SCENERY.DESC",
     scope: "world",
@@ -21518,6 +21874,7 @@ const applications = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.define
   AnarchyCounter,
   CharacterSheet,
   CharacterSheetV2,
+  DeviceSheet,
   FeatChoiceDialog,
   FeatSheet,
   IceSheet,
@@ -24879,6 +25236,169 @@ const geminiImage = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineP
   isGeminiConfigured,
   registerGeminiSetting
 }, Symbol.toStringTag, { value: "Module" }));
+const SYSTEM_ID = "sra2";
+const SETTING_AR_VISION = "arVision";
+const ONLINE_CONNECTION_MODES = ["ar", "cold-sim", "hot-sim"];
+const MATRIX_ACTOR_TYPES = ["vehicle", "ice", "server"];
+const WIRELESS_FEAT_TYPES = ["cyberware", "cyberdeck"];
+const AR_COLOR = [0.1, 0.9, 1];
+const AR_FILTER_PADDING = 16;
+const AR_ANIMATION_SPEED = 1.5;
+function isMatrixConnected(actor) {
+  if (!actor) return false;
+  if (MATRIX_ACTOR_TYPES.includes(actor.type)) return true;
+  if (actor.type === "device") return actor.system?.connected === true;
+  if (actor.type === "character") return ONLINE_CONNECTION_MODES.includes(actor.system?.connectionMode ?? "ar");
+  return false;
+}
+function hasWirelessGear(actor) {
+  return (actor?.items ?? []).some((i) => i.type === "feat" && WIRELESS_FEAT_TYPES.includes(i.system?.featType) && i.system.active !== false && i.system.isBioware !== true);
+}
+function seesAR(token) {
+  return !isAstralFormToken(token) && isMatrixConnected(token?.actor);
+}
+function isConnectedEquipment(token) {
+  const actor = token?.actor;
+  if (isAstralFormToken(token) || !isMatrixConnected(actor)) return false;
+  return actor.type !== "character" || hasWirelessGear(actor);
+}
+function isARVisionEnabled() {
+  try {
+    return game.settings?.get(SYSTEM_ID, SETTING_AR_VISION) !== false;
+  } catch (err) {
+    return true;
+  }
+}
+function isARVisionActive(viewers) {
+  if (!isARVisionEnabled()) return false;
+  return viewers.some(seesAR) && !viewers.some(perceivesAstral);
+}
+const AR_FRAGMENT = `
+precision mediump float;
+varying vec2 vTextureCoord;
+uniform sampler2D uSampler;
+uniform vec4 inputSize;
+uniform vec4 inputClamp;
+uniform vec3 glowColor;
+uniform float time;
+uniform float zoom;
+
+const float PI = 3.14159265359;
+const float DIST = 5.0;
+const float ANGLES = 10.0;
+
+float inside(vec2 uv) {
+  return step(3.5, step(inputClamp.x, uv.x) + step(inputClamp.y, uv.y) + step(uv.x, inputClamp.z) + step(uv.y, inputClamp.w));
+}
+float shapeAlpha(vec2 uv) {
+  return texture2D(uSampler, uv).a * inside(uv);
+}
+
+void main(void) {
+  vec2 px = inputSize.zw * zoom;
+  vec2 uv = vTextureCoord;
+  vec4 src = texture2D(uSampler, uv) * inside(uv);
+
+  // How much of the shape lies around this pixel (1 deep inside, 0 far away)
+  float near = 0.0;
+  for (float i = 0.0; i < ANGLES; i++) {
+    float angle = i * 2.0 * PI / ANGLES;
+    vec2 dir = vec2(cos(angle), sin(angle)) * px * 1.2;
+    for (float d = 1.0; d <= DIST; d++) {
+      near += (DIST - d + 1.0) * smoothstep(0.5, 1.0, shapeAlpha(uv + dir * d));
+    }
+  }
+  near /= ANGLES * DIST * (DIST + 1.0) / 2.0;
+
+  float pulse = 0.78 + 0.22 * sin(time * 1.7);
+
+  // Scanlines a few pixels apart, sliding down, and a band of light that
+  // sweeps the picture every few seconds
+  float y = vTextureCoord.y * inputSize.y / zoom;
+  float scan = 0.5 + 0.5 * sin(y * PI / 2.5 - time * 3.0);
+  float band = fract(time * 0.22) * 1.6 - 0.3;
+  float sweep = 1.0 - smoothstep(0.0, 0.07, abs(vTextureCoord.y / max(inputClamp.w, 0.0001) - band));
+
+  vec3 rgb = src.a > 0.0 ? src.rgb / src.a : vec3(0.0);
+  vec3 body = mix(rgb, rgb * 0.8 + glowColor * 0.3, 0.3 + 0.2 * scan);
+  // Brighter towards the outline, and under the sweeping band
+  float rim = 1.0 - smoothstep(0.5, 1.0, near);
+  body += glowColor * (0.55 * rim * pulse + 0.35 * sweep);
+
+  // Glowing outline around the shape
+  float halo = near * (1.0 - smoothstep(0.35, 1.0, src.a)) * 2.6 * pulse;
+  halo = min(1.0 - src.a, halo);
+
+  gl_FragColor = vec4(body * src.a, src.a) + vec4(glowColor * halo, halo);
+}`;
+let arFilter = null;
+function getARFilter() {
+  if (arFilter) return arFilter;
+  class ARVisionFilter extends PIXI.Filter {
+    constructor() {
+      super(ASTRAL_AURA_VERTEX, AR_FRAGMENT, { glowColor: AR_COLOR, time: 0, zoom: 1 });
+      this.padding = AR_FILTER_PADDING;
+    }
+    apply(filterManager, input, output, clearMode) {
+      const uniforms = this.uniforms;
+      uniforms.zoom = Math.min(2, Math.max(0.35, canvas.stage?.worldTransform?.d ?? 1));
+      uniforms.time = canvas.photosensitiveMode ? 0 : canvas.app.ticker.lastTime / 1e3 * AR_ANIMATION_SPEED % 3600;
+      filterManager.applyFilter(this, input, output, clearMode);
+    }
+  }
+  arFilter = new ARVisionFilter();
+  return arFilter;
+}
+function setARMark(token, marked) {
+  const mesh = token.mesh;
+  if (!mesh) return;
+  const filters = mesh.filters ?? [];
+  if (!marked) {
+    if (arFilter && filters.includes(arFilter)) mesh.filters = filters.filter((f) => f !== arFilter);
+    return;
+  }
+  const filter = getARFilter();
+  if (!filters.includes(filter)) mesh.filters = [filter, ...filters];
+}
+function refreshARVision() {
+  if (!canvas?.ready) return;
+  const active = isARVisionActive(currentViewers());
+  for (const token of canvas.tokens.placeables) {
+    setARMark(token, active && token.visible && !token.detectionFilter && isConnectedEquipment(token));
+  }
+}
+const scheduleARRefresh = debounceWithMaxWait(() => refreshARVision(), 50, 150);
+function registerARVisionSettings() {
+  game.settings.register(SYSTEM_ID, SETTING_AR_VISION, {
+    name: "SRA2.SETTINGS.AR_VISION.TITLE",
+    hint: "SRA2.SETTINGS.AR_VISION.DESC",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: () => scheduleARRefresh()
+  });
+}
+function registerARVisionHooks() {
+  for (const hook of ["canvasReady", "sightRefresh", "controlToken", "createToken", "deleteToken"]) {
+    Hooks.on(hook, () => scheduleARRefresh());
+  }
+  Hooks.on("refreshToken", (_token, flags) => {
+    if (flags?.refreshVisibility || flags?.refreshMesh) scheduleARRefresh();
+  });
+  Hooks.on("updateActor", (_actor, changes) => {
+    const system = changes?.system;
+    if (system?.connectionMode !== void 0 || system?.connected !== void 0 || system?.astralState !== void 0) {
+      scheduleARRefresh();
+    }
+  });
+  const onItemChange = (item) => {
+    if (item.parent?.documentName === "Actor" && item.type === "feat") scheduleARRefresh();
+  };
+  Hooks.on("createItem", onItemChange);
+  Hooks.on("updateItem", onItemChange);
+  Hooks.on("deleteItem", onItemChange);
+}
 globalThis.SYSTEM = SYSTEM$1;
 function findSkillBySlug(actor, slug) {
   const bySlug = actor.items.find((i) => i.type === "skill" && i.system?.slug === slug);
@@ -24978,6 +25498,8 @@ class SRA2System {
     registerEnhancedVisionSettings();
     registerEnhancedVisionCanvasClasses();
     registerEnhancedVisionHooks();
+    registerARVisionSettings();
+    registerARVisionHooks();
     this.registerGroupAnarchySetting();
     this.registerGeminiSetting();
     setSidebarIcons();
@@ -25029,7 +25551,8 @@ class SRA2System {
       character: CharacterDataModel,
       vehicle: VehicleDataModel,
       ice: IceDataModel,
-      server: ServerDataModel
+      server: ServerDataModel,
+      device: DeviceDataModel
     };
     CONFIG.Item.dataModels = {
       skill: SkillDataModel,
@@ -25058,6 +25581,11 @@ class SRA2System {
       types: ["server"],
       makeDefault: true,
       label: "SRA2.SHEET.SERVER"
+    });
+    DocumentSheetConfig.registerSheet(Actor, "sra2", DeviceSheet, {
+      types: ["device"],
+      makeDefault: true,
+      label: "SRA2.SHEET.DEVICE"
     });
   }
   setupVehicleHooks() {
@@ -25245,6 +25773,24 @@ class SRA2System {
     });
   }
   setupActorLifecycleHooks() {
+    Hooks.on("preUpdateActor", (actor, changes) => {
+      if (actor.system?.ignoreSevereWound !== true) return;
+      if (clearsSevereWounds(foundry.utils.getProperty(changes, "system.damage.severe"))) {
+        foundry.utils.setProperty(changes, "system.ignoreSevereWound", false);
+      }
+    });
+    Hooks.on("updateActor", (actor, _changes, _options, userId) => {
+      if (userId !== game.user?.id || actor.system?.ignoreSevereWound !== true || hasSevereWound(actor)) return;
+      actor.update({ "system.ignoreSevereWound": false }).catch((err) => console.error(SYSTEM$1.LOG.HEAD + "Could not reset the ignored severe wound", err));
+    });
+    Hooks.on("preCreateActor", (actor, data) => {
+      if (actor.type !== "device") return;
+      const img = getDeviceTypeImg(actor.system?.deviceType);
+      const update = {};
+      if (isDefaultDeviceImg(data?.img)) update.img = img;
+      if (isDefaultDeviceImg(data?.prototypeToken?.texture?.src)) update["prototypeToken.texture.src"] = update.img ?? data.img;
+      if (Object.keys(update).length) actor.updateSource(update);
+    });
     Hooks.on("deleteActor", (actor, _options, _userId) => {
       if (actor.type !== "vehicle") return;
       if (game.actors) {
@@ -25262,6 +25808,23 @@ class SRA2System {
             char.sheet.render(false);
           }
         });
+      }
+    });
+    Hooks.on("deleteActor", (actor, _options, userId) => {
+      if (actor.type !== "character" || game.user?.id !== userId || !game.actors) return;
+      const creatureUuid = actor.uuid;
+      for (const char of game.actors) {
+        const linkedCreatures = char.system?.linkedCreatures || [];
+        if (char.type !== "character" || !char.isOwner || !linkedCreatures.includes(creatureUuid)) continue;
+        char.update({ "system.linkedCreatures": linkedCreatures.filter((uuid) => uuid !== creatureUuid) }).catch((err) => console.error(SYSTEM$1.LOG.HEAD + "Could not unlink the deleted creature", err));
+      }
+    });
+    Hooks.on("updateActor", (actor) => {
+      if (actor.type !== "character" || !game.actors) return;
+      const creatureUuid = actor.uuid;
+      for (const char of game.actors) {
+        if (char.type !== "character" || !char.sheet?.rendered) continue;
+        if ((char.system?.linkedCreatures || []).includes(creatureUuid)) char.sheet.render(false);
       }
     });
     Hooks.on("createActor", async (actor, options, userId) => {

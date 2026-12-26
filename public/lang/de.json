@@ -4,7 +4,8 @@
             "character": "Charakter",
             "vehicle": "Fahrzeug / Drohne",
             "ice": "ICE",
-            "server": "Server"
+            "server": "Server",
+            "device": "Gerät"
         },
         "Item": {
             "skill": "Fertigkeit",
@@ -38,7 +39,8 @@
             "FEAT": "SRA2-Talentbogen",
             "SKILL": "SRA2-Fertigkeitsbogen",
             "SPECIALIZATION": "SRA2-Spezialisierungsbogen",
-            "METATYPE": "SRA2-Metatypbogen"
+            "METATYPE": "SRA2-Metatypbogen",
+            "DEVICE": "SRA2 Gerätebogen"
         },
         "ACTOR": {
             "CHARACTER_NAME": "Charaktername"
@@ -189,7 +191,9 @@
                 "LIGHT_FORMULA": "Leicht: SW > Struktur + Panzerung",
                 "SEVERE_FORMULA": "Schwer: SW > (2 × Struktur) + Panzerung",
                 "INCAPACITATING_FORMULA": "Kampfunfähig: SW > (3 × Struktur) + Panzerung"
-            }
+            },
+            "ROLL_AUTOPILOT_TEST": "Autopilot-Probe würfeln",
+            "ROLL_HANDLING_TEST": "Manöverprobe würfeln (Handling)"
         },
         "ICE": {
             "NAME": "ICE-Name",
@@ -342,7 +346,8 @@
             "APPLY_CONNECTION_LOCK": "Verbindung sperren",
             "LOCATION_DISCOVERED": "Standort ermittelt",
             "LOCATION_DISCOVERED_DESC": "Der physische Standort des Ziels wurde ermittelt",
-            "DEALS_DAMAGE": "{name} verursacht {damage} Schaden"
+            "DEALS_DAMAGE": "{name} verursacht {damage} Schaden",
+            "DEVICE_THRESHOLD_LABEL": "Geräte-Schwellenwert:"
         },
         "BOOKMARKS": {
             "TITLE": "Schnellaktionen",
@@ -474,7 +479,10 @@
             "GAUGE_TYPE": "Anzeigetyp",
             "GAUGE_PHYSICAL": "Physisch",
             "GAUGE_MAGIC": "Magie",
-            "GAUGE_MATRIX": "Matrix"
+            "GAUGE_MATRIX": "Matrix",
+            "IGNORE_SEVERE_WOUND": "Schwere Wunde ignoriert",
+            "IGNORE_SEVERE_WOUND_OFF": "Stim-Patch: den Nachteil der schweren Wunde ignorieren",
+            "IGNORE_SEVERE_WOUND_ON": "Schwere Wunde ignoriert (Stim-Patch): klicken, um den Nachteil wiederherzustellen"
         },
         "FEATS": {
             "BOOKMARKED": "Favorit",
@@ -894,7 +902,8 @@
                     "VTOL": "VTOL (Autopilot 6, Struktur 10, Handling 3, Geschwindigkeit 8, Panzerung 0)",
                     "T_BIRD": "T-Bird (Autopilot 6, Struktur 10, Handling 3, Geschwindigkeit 10, Panzerung 0)",
                     "GLIDER_WING": "Gleitflügel (Autopilot 6, Struktur 3, Handling 7, Geschwindigkeit 4, Panzerung 0)"
-                }
+                },
+                "ROLL_HANDLING_SHORT": "Handling würfeln"
             },
             "CYBERDECK": {
                 "SECTION_TITLE": "Cyberdeck-Informationen",
@@ -1135,6 +1144,10 @@
             "GEMINI": {
                 "TITLE": "Gemini-API-Schlüssel",
                 "DESC": "Google-Gemini-API-Schlüssel für die Porträtgenerierung. Leer lassen zum Deaktivieren."
+            },
+            "AR_VISION": {
+                "TITLE": "AR-Sicht: verbundene Ausrüstung anzeigen",
+                "DESC": "Ein mit der Matrix verbundener Charakter (AR oder VR) sieht unter den sichtbaren Tokens verbundene Ausrüstung mit einem leuchtenden Umriss: Fahrzeuge und Drohnen, Geräte (Kameras, Schlösser…), Server, ICE und verbundene Charaktere mit Cyberware oder Cyberdeck. Ein Charakter, der offline oder getrennt ist, sieht nichts davon, und seine eigene Ausrüstung ist für andere nicht mehr sichtbar."
             }
         },
         "ANARCHY_COUNTER": {
@@ -1222,7 +1235,9 @@
                 "MINOR_COMPLICATION": "Leichte Komplikation",
                 "CRITICAL_COMPLICATION": "Schwere Komplikation",
                 "DISASTER": "Desaster"
-            }
+            },
+            "IGNORE_SEVERE_WOUND": "Schwere Wunde ignorieren (Stim-Patch…)",
+            "IGNORE_SEVERE_WOUND_HINT": "Die schwere Wunde erzwingt bei diesem Wurf keinen Nachteil mehr"
         },
         "REFERENCE": "Referenz",
         "BIO": "Biografie",
@@ -1294,6 +1309,48 @@
             "GENERATE_PORTRAIT": "KI-Porträt generieren",
             "GENERATING_IMAGE": "Porträt wird generiert...",
             "IMAGE_GENERATED": "Porträt erfolgreich generiert!"
+        },
+        "CREATURE": {
+            "SECTION": "Verbundene Kreaturen",
+            "DROP_TITLE": "Zum Charakter hinzufügen",
+            "DROP_CONTENT": "<strong>{name}</strong> als Kontakt oder als verbundene Kreatur (Geist, Sprite, Gefährte…) hinzufügen? Eine verbundene Kreatur ist eine Kopie dieses Akteurs, die die Spieler des Charakters spielen können.",
+            "DROP_AS_CREATURE": "Verbundene Kreatur",
+            "DROP_AS_CONTACT": "Kontakt",
+            "LINKED": "Kreatur „{name}“ mit dem Charakter verbunden",
+            "UNLINKED": "Kreatur vom Charakter getrennt",
+            "CREATION_ERROR": "Die verbundene Kreatur konnte nicht erstellt werden",
+            "OPEN_SHEET": "Bogen der Kreatur öffnen",
+            "OPEN_SHEET_ERROR": "Fehler beim Öffnen des Bogens der Kreatur",
+            "UNLINK": "Kreatur trennen"
+        },
+        "DEVICE": {
+            "NAME": "Name des Geräts",
+            "DEVICE_TYPE": "Gerätetyp",
+            "INDEX": "Geräte-Index",
+            "CONNECTED": "Verbunden",
+            "DISCONNECTED": "Getrennt",
+            "CONNECTED_HINT": "Ein getrenntes Gerät (ausgeschaltet, ohne Funkverbindung) ist aus der Matrix nicht erreichbar und erscheint nicht in der AR-Sicht",
+            "OUT_OF_ORDER": "Gerät außer Betrieb",
+            "DESCRIPTION": "Beschreibung",
+            "DESCRIPTION_PLACEHOLDER": "Was das Gerät tut, was es überwacht oder verriegelt...",
+            "ATTRIBUTES": {
+                "LABEL": "Attribute",
+                "INDEX_DESC": "Von 1 (Verbrauchergerät) bis 12 (modernste Militärtechnik)",
+                "FIREWALL": "Firewall",
+                "FIREWALL_DESC": "Entspricht dem Geräte-Index",
+                "THRESHOLD": "Schwellenwert",
+                "THRESHOLD_DESC": "Erfolge, die einer Matrixhandlung gegen das Gerät entgegenstehen (entspricht seinem Index)",
+                "DAMAGE_THRESHOLDS": "Schadensschwellenwerte",
+                "DAMAGE_THRESHOLDS_DESC": "Leicht / schwer / kampfunfähig: Firewall, 2 × Firewall, 3 × Firewall"
+            },
+            "TYPES": {
+                "CAMERA": "Kamera",
+                "LOCK": "Schloss",
+                "SENSOR": "Sensor",
+                "TERMINAL": "Terminal",
+                "COMMLINK": "Kommlink",
+                "OTHER": "Anderes Gerät"
+            }
         }
     }
 }

@@ -367,6 +367,9 @@ export class VehicleSheet extends ActorSheet {
       DiceRoller.handleRollRequest(rollRequestData);
     }));
 
+    // Roll one of the vehicle's own attributes: Autopilot or Handling (manoeuvre)
+    el.querySelectorAll<HTMLElement>('[data-action="roll-vehicle-attribute"]').forEach(elem => elem.addEventListener('click', this._onRollVehicleAttribute.bind(this)));
+
     // Handle vehicle type change
     el.querySelectorAll<HTMLElement>('.vehicle-type-select').forEach(elem => elem.addEventListener('change', this._onVehicleTypeChange.bind(this)));
 
@@ -620,6 +623,28 @@ export class VehicleSheet extends ActorSheet {
     // a non-editable sheet, which would leave navigation dead. They only switch
     // the visible section, so restore them.
     SheetHelpers.enableSectionNavigation(html);
+  }
+
+  /**
+   * Roll a test with one of the vehicle's own attributes (Autopilot, Handling)
+   */
+  private _onRollVehicleAttribute(event: Event): void {
+    event.preventDefault();
+    const attribute = (event.currentTarget as HTMLElement).dataset.attribute as CombatHelpers.VehicleRollAttribute;
+    const labelKey = CombatHelpers.VEHICLE_ROLL_ATTRIBUTES[attribute];
+    if (!labelKey) return;
+
+    const rollRequestData = CombatHelpers.prepareVehicleAttributeRollRequest(
+      this.actor,
+      attribute,
+      game.i18n!.localize(labelKey)
+    );
+    if (!rollRequestData) {
+      ui.notifications?.warn(game.i18n!.localize('SRA2.ATTRIBUTES.NO_DICE'));
+      return;
+    }
+
+    DiceRoller.handleRollRequest(rollRequestData);
   }
 
   /**

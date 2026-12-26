@@ -6,6 +6,7 @@ import { WEAPON_TYPES } from '../models/item-feat.js';
 import { DELAYS, RR_MAX, SKILL_SLUGS } from '../config/constants.js';
 import { debounceSearchInput, handleSearchFocus, handleSearchBlur } from '../helpers/search-utils.js';
 import { getAstralAbilities, getAstralStates, canEnterAstralState } from '../canvas/astral-vision.js';
+import { hasSevereWound } from '../helpers/damage-box-utils.js';
 
 /**
  * Character Sheet Application
@@ -56,12 +57,16 @@ export class CharacterSheet extends ActorSheet {
     const linkedVehicles = await this._loadLinkedVehicles(actorStrength, allFeats);
 
     this._enrichFeatsByType(context, allFeats, linkedVehicles);
+    context.linkedCreatures = await this._loadLinkedCreatures();
     this._loadSkillsAndSpecializations(context);
 
     context.activeSection = this._activeSection;
     context.isGM = (game as any).user?.isGM ?? false;
     const damage = systemData.damage || {};
     context.hasSevereDamage = (Array.isArray(damage.severe) ? damage.severe : [false]).some((b: boolean) => b);
+    // Stim patch toggle: offered while there is a severe wound to ignore
+    context.ignoreSevereWound = systemData.ignoreSevereWound === true;
+    context.showIgnoreSevereWound = context.hasSevereDamage || context.ignoreSevereWound;
 
     return context;
   }
@@ -243,6 +248,41 @@ export class CharacterSheet extends ActorSheet {
       }
     }
     return linkedVehicles;
+  }
+
+  /**
+   * Creatures linked to the character (spirits, sprites, companions…): actors
+   * of their own, listed with what matters at a glance. One that no longer
+   * exists is skipped.
+   */
+  private async _loadLinkedCreatures(): Promise<any[]> {
+    const creatures: any[] = [];
+    for (const uuid of (this.actor.system as any).linkedCreatures || []) {
+      try {
+        const creature = await fromUuid(uuid) as any;
+        if (!creature || creature.documentName !== 'Actor') continue;
+
+        const damage = creature.system?.damage || {};
+        const entry: any = {
+          uuid: creature.uuid,
+          name: creature.name,
+          img: creature.img,
+          hasSevereDamage: hasSevereWound(creature),
+          isIncapacitating: damage.incapacitating === true
+        };
+        // A spirit is either materialised or in astral form
+        if (getAstralAbilities(creature).astralBeing) {
+          const inAstralForm = creature.system?.astralState === 'astral';
+          entry.stateIcon = inAstralForm ? 'fa-ghost' : 'fa-person';
+          entry.stateLabel = `SRA2.CHARACTER.ASTRAL_STATE.${inAstralForm ? 'ASTRAL' : 'MATERIALIZED'}`;
+        }
+        creatures.push(entry);
+      } catch (error) {
+        console.warn(`Failed to load linked creature ${uuid}:`, error);
+      }
+    }
+    creatures.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    return creatures;
   }
 
   private _enrichFeatsByType(context: any, allFeats: any[], linkedVehicles: any[]): void {
@@ -819,6 +859,10 @@ export class CharacterSheet extends ActorSheet {
     // Set vehicle control mode
     bindClick('[data-action="set-vehicle-control-mode"]', this._onSetVehicleControlMode.bind(this));
 
+    // Linked creatures (spirits, sprites, companions…): open sheet, unlink
+    bindClick('[data-action="open-creature"]', this._onOpenCreature.bind(this));
+    bindClick('[data-action="unlink-creature"]', this._onUnlinkCreature.bind(this));
+
     // Set cyberdeck connection mode
     bindClick('[data-action="set-character-connection-mode"]', this._onSetConnectionMode.bind(this));
     el.querySelectorAll<HTMLElement>('[data-action="show-connection-mode-menu"], [data-action="show-connection-mode-menu-header"]').forEach(elem => {
@@ -895,6 +939,9 @@ export class CharacterSheet extends ActorSheet {
     bindChange('input[name^="system.anarchySpent"]', this._onAnarchyChange.bind(this));
     bindChange('input[name^="system.tempAnarchySpent"]', this._onTempAnarchyChange.bind(this));
     bindClick('[data-action="add-temp-anarchy"]', this._onAddTempAnarchy.bind(this));
+
+    // Ignore the severe wound penalty (Stim patch…)
+    bindClick('[data-action="toggle-ignore-severe-wound"]', this._onToggleIgnoreSevereWound.bind(this));
 
     // Handle cyberdeck firewall malus buttons
     bindClick('[data-action="increase-fw-malus"]', this._onChangeFwMalus.bind(this, 1));
@@ -1087,6 +1134,39 @@ export class CharacterSheet extends ActorSheet {
     }
 
     ui.notifications?.info(game.i18n!.localize('SRA2.FEATS.VEHICLE_UNLINKED'));
+  }
+
+  /**
+   * Open the sheet of a linked creature
+   */
+  private async _onOpenCreature(event: Event): Promise<void> {
+    event.preventDefault();
+    const creatureUuid = (event.currentTarget as HTMLElement).dataset.creatureUuid;
+    if (!creatureUuid) return;
+
+    try {
+      const creature = await fromUuid(creatureUuid as any) as any;
+      creature?.sheet?.render(true);
+    } catch (error) {
+      console.error('Error opening creature sheet:', error);
+      ui.notifications?.error(game.i18n!.localize('SRA2.CREATURE.OPEN_SHEET_ERROR'));
+    }
+  }
+
+  /**
+   * Unlink a creature from the character. Its actor is left alone.
+   */
+  private async _onUnlinkCreature(event: Event): Promise<void> {
+    event.preventDefault();
+    const creatureUuid = (event.currentTarget as HTMLElement).dataset.creatureUuid;
+    if (!creatureUuid) return;
+
+    const linkedCreatures = (this.actor.system as any).linkedCreatures || [];
+    await (this.actor as any).update({
+      'system.linkedCreatures': linkedCreatures.filter((uuid: string) => uuid !== creatureUuid)
+    });
+
+    ui.notifications?.info(game.i18n!.localize('SRA2.CREATURE.UNLINKED'));
   }
 
   private async _onSetConnectionMode(event: Event): Promise<void> {
@@ -1428,7 +1508,9 @@ export class CharacterSheet extends ActorSheet {
    */
   protected override _onDragStart(event: DragEvent): void {
     const itemId = (event.currentTarget as HTMLElement).dataset.itemId;
-    const vehicleUuid = (event.currentTarget as HTMLElement).dataset.vehicleUuid;
+    // A linked vehicle or creature is dragged as its actor (to the map)
+    const vehicleUuid = (event.currentTarget as HTMLElement).dataset.vehicleUuid
+      || (event.currentTarget as HTMLElement).dataset.creatureUuid;
 
     // Check if this is a linked vehicle actor
     if (vehicleUuid) {
@@ -2032,8 +2114,15 @@ export class CharacterSheet extends ActorSheet {
   }
 
   /**
-   * Handle cyberdeck damage tracker checkbox changes
+   * Toggle "severe wound ignored" (Stim patch…): while on, the character's
+   * rolls are no longer forced to disadvantage by its severe wound.
    */
+  private async _onToggleIgnoreSevereWound(event: Event): Promise<void> {
+    event.preventDefault();
+    const current = (this.actor.system as any).ignoreSevereWound === true;
+    await this.actor.update({ 'system.ignoreSevereWound': !current } as any);
+  }
+
   /**
    * Handle firewall malus increase/decrease (from Acid ICE)
    */
@@ -2436,12 +2525,15 @@ export class CharacterSheet extends ActorSheet {
   }
 
   /**
-   * Handle rolling vehicle autopilot
+   * Handle rolling one of a linked vehicle's own attributes: Autopilot or
+   * Handling (data-vehicle-attribute, Autopilot by default)
    */
   private async _onRollVehicleAutopilot(event: Event): Promise<void> {
     event.preventDefault();
     const element = event.currentTarget as HTMLElement;
     const vehicleUuid = element.dataset.vehicleUuid;
+    const attribute: CombatHelpers.VehicleRollAttribute =
+      element.dataset.vehicleAttribute === 'handling' ? 'handling' : 'autopilot';
 
     if (!vehicleUuid) {
       console.error("SRA2 | Missing vehicle UUID");
@@ -2456,40 +2548,18 @@ export class CharacterSheet extends ActorSheet {
         return;
       }
 
-      const autopilot = (vehicleActor.system as any)?.attributes?.autopilot || 0;
-      if (autopilot <= 0) {
+      const label = game.i18n!.localize(
+        attribute === 'autopilot' ? 'SRA2.FEATS.VEHICLE.AUTOPILOT_SHORT' : CombatHelpers.VEHICLE_ROLL_ATTRIBUTES[attribute]
+      );
+      const rollRequestData = CombatHelpers.prepareVehicleAttributeRollRequest(vehicleActor, attribute, label);
+      if (!rollRequestData) {
         ui.notifications?.warn(game.i18n!.localize('SRA2.ATTRIBUTES.NO_DICE'));
         return;
       }
 
-      const vehicleName = vehicleActor.name || 'Vehicle';
-      const autopilotLabel = game.i18n!.localize('SRA2.FEATS.VEHICLE.AUTOPILOT_SHORT');
-
-      // Get RR sources for autopilot from the vehicle's own RR list:
-      // autopilot-targeted and untargeted (generic) entries apply
-      const rrSources: Array<{ featName: string, rrValue: number, rrType?: string, rrTarget?: string }> = [];
-      const vehicleRRList = (vehicleActor.system as any).rrList || [];
-      vehicleRRList.forEach((rrEntry: any) => {
-        const rrTarget = rrEntry.rrTarget || '';
-        const targetsAutopilot = rrEntry.rrType === 'attribute' && rrTarget === 'autopilot';
-        if ((targetsAutopilot || !rrTarget) && (rrEntry.rrValue || 0) > 0) {
-          rrSources.push({ featName: vehicleActor.name || 'Vehicle', rrValue: rrEntry.rrValue || 0 });
-        }
-      });
-
-      DiceRoller.handleRollRequest({
-        itemType: 'attribute',
-        itemName: `${autopilotLabel} (${vehicleName})`,
-        skillName: autopilotLabel,
-        skillLevel: autopilot,
-        linkedAttribute: 'autopilot',
-        actorId: vehicleActor.id,
-        actorUuid: vehicleActor.uuid,
-        actorName: vehicleName,
-        rrList: rrSources
-      });
+      DiceRoller.handleRollRequest(rollRequestData);
     } catch (error) {
-      console.error("SRA2 | Error rolling vehicle autopilot:", error);
+      console.error("SRA2 | Error rolling vehicle attribute:", error);
       ui.notifications?.error(game.i18n!.localize('SRA2.VEHICLE.ROLL_ERROR'));
     }
   }

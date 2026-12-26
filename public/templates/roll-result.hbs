@@ -334,7 +334,7 @@
                     <span class="comparison-value attack">{{defenseResult.attackSuccesses}}</span>
                 </div>
                 <div class="comparison-item">
-                    <span class="comparison-label">{{localize "SRA2.COMBAT.ICE_THRESHOLD_LABEL"}}</span>
+                    <span class="comparison-label">{{#if defenseResult.isDevice}}{{localize "SRA2.COMBAT.DEVICE_THRESHOLD_LABEL"}}{{else}}{{localize "SRA2.COMBAT.ICE_THRESHOLD_LABEL"}}{{/if}}</span>
                     <span class="comparison-value defense">{{defenseResult.defenseSuccesses}}</span>
                 </div>
             </div>

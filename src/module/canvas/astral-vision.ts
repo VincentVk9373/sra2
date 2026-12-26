@@ -208,7 +208,7 @@ export function isAstralSightBlocked(origin: any, destination: any): boolean {
  * Tokens the current user looks through: the selection or, for a player with
  * nothing selected, the tokens they own that have sight.
  */
-function currentViewers(): any[] {
+export function currentViewers(): any[] {
   const tokens: any[] = canvas.tokens?.placeables ?? [];
   const controlled = tokens.filter(t => t.controlled);
   if (controlled.length > 0 || game.user?.isGM) return controlled;

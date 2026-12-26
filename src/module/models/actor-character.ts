@@ -108,6 +108,12 @@ export class CharacterDataModel extends foundry.abstract.TypeDataModel<any, Acto
           initial: false
         })
       }),
+      // Severe wound ignored for now (Stim patch…): rolls are not forced to disadvantage
+      ignoreSevereWound: new fields.BooleanField({
+        required: true,
+        initial: false,
+        label: "SRA2.DAMAGE.IGNORE_SEVERE_WOUND"
+      }),
       anarchySpent: new fields.ArrayField(new fields.BooleanField({
         required: true,
         initial: false
@@ -209,6 +215,15 @@ export class CharacterDataModel extends foundry.abstract.TypeDataModel<any, Acto
         required: true,
         initial: [],
         label: "SRA2.CHARACTER.LINKED_VEHICLES"
+      }),
+      // Linked creature actors (UUIDs): spirits, sprites, companions… played alongside the character
+      linkedCreatures: new fields.ArrayField(new fields.StringField({
+        required: true,
+        initial: ""
+      }), {
+        required: true,
+        initial: [],
+        label: "SRA2.CREATURE.SECTION"
       }),
       reference: new fields.StringField({
         required: false,

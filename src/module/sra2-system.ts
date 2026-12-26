@@ -16,6 +16,8 @@ import * as applications from "./applications/_module.ts";
 import * as CombatHelpers from "./helpers/combat-helpers.ts";
 import * as SheetHelpers from "./helpers/sheet-helpers.ts";
 import * as DiceRoller from "./helpers/dice-roller.ts";
+import { clearsSevereWounds, hasSevereWound } from "./helpers/damage-box-utils.ts";
+import { getDeviceTypeImg, isDefaultDeviceImg } from "./models/actor-device.ts";
 import { WEAPON_TYPES } from "./models/item-feat.ts";
 import { registerDiceSoNice, buildNormalAppearance, buildRiskAppearance } from "./helpers/dice-so-nice.ts";
 import { loadCombatantFromFlags, resolveDefenderForDefend, resolveDefenseSkillData } from "./helpers/actor-uuid-resolver.ts";
@@ -66,6 +68,7 @@ import { Migration_14_6_0 } from "./migration/migration-14.6.0.mjs";
 import { registerGeminiSetting } from "./helpers/gemini-image.js";
 import { registerAstralVisionHooks, registerAstralCanvasClasses, registerAstralSettings } from "./canvas/astral-vision.js";
 import { registerEnhancedVisionHooks, registerEnhancedVisionCanvasClasses, registerEnhancedVisionSettings } from "./canvas/enhanced-vision.js";
+import { registerARVisionHooks, registerARVisionSettings } from "./canvas/ar-vision.js";
 // @ts-ignore - JavaScript module without type declarations
 import { HOOKS } from "./hooks.mjs";
 
@@ -204,6 +207,8 @@ export class SRA2System {
     registerEnhancedVisionSettings();
     registerEnhancedVisionCanvasClasses();
     registerEnhancedVisionHooks();
+    registerARVisionSettings();
+    registerARVisionHooks();
     this.registerGroupAnarchySetting();
     this.registerGeminiSetting();
 
@@ -265,6 +270,7 @@ export class SRA2System {
       vehicle: models.VehicleDataModel,
       ice: models.IceDataModel,
       server: models.ServerDataModel,
+      device: models.DeviceDataModel,
     };
 
     // Register Item data models
@@ -296,6 +302,11 @@ export class SRA2System {
       types: ["server"],
       makeDefault: true,
       label: "SRA2.SHEET.SERVER"
+    });
+    DocumentSheetConfig.registerSheet(Actor, "sra2", applications.DeviceSheet, {
+      types: ["device"],
+      makeDefault: true,
+      label: "SRA2.SHEET.DEVICE"
     });
   }
 
@@ -563,6 +574,33 @@ export class SRA2System {
   }
 
   private setupActorLifecycleHooks(): void {
+    // A severe wound that was ignored (Stim patch…) is no longer so once
+    // healed: the next severe wound counts again
+    Hooks.on('preUpdateActor', (actor: any, changes: any) => {
+      if (actor.system?.ignoreSevereWound !== true) return;
+      if (clearsSevereWounds(foundry.utils.getProperty(changes, 'system.damage.severe'))) {
+        foundry.utils.setProperty(changes, 'system.ignoreSevereWound', false);
+      }
+    });
+    // Same thing after the fact, for an update the hook above did not see
+    // (the actor of an unlinked token)
+    Hooks.on('updateActor', (actor: any, _changes: any, _options: any, userId: string) => {
+      if (userId !== game.user?.id || actor.system?.ignoreSevereWound !== true || hasSevereWound(actor)) return;
+      actor.update({ 'system.ignoreSevereWound': false })
+        .catch((err: any) => console.error(SYSTEM.LOG.HEAD + 'Could not reset the ignored severe wound', err));
+    });
+
+    // A new device gets the picture of its type (camera, lock…), on its
+    // sheet and on its token, unless it comes with a picture of its own
+    Hooks.on('preCreateActor', (actor: any, data: any) => {
+      if (actor.type !== 'device') return;
+      const img = getDeviceTypeImg(actor.system?.deviceType);
+      const update: any = {};
+      if (isDefaultDeviceImg(data?.img)) update.img = img;
+      if (isDefaultDeviceImg(data?.prototypeToken?.texture?.src)) update['prototypeToken.texture.src'] = update.img ?? data.img;
+      if (Object.keys(update).length) actor.updateSource(update);
+    });
+
     // Handle when vehicle is deleted
     Hooks.on('deleteActor', (actor: any, _options: any, _userId: string) => {
       // Only process vehicle actors
@@ -587,6 +625,30 @@ export class SRA2System {
             char.sheet.render(false);
           }
         });
+      }
+    });
+
+    // A deleted creature is removed from the characters it was linked to, by
+    // the client that deleted it (for the characters that user can edit)
+    Hooks.on('deleteActor', (actor: any, _options: any, userId: string) => {
+      if (actor.type !== 'character' || game.user?.id !== userId || !game.actors) return;
+      const creatureUuid = actor.uuid;
+      for (const char of game.actors as any) {
+        const linkedCreatures: string[] = (char.system as any)?.linkedCreatures || [];
+        if (char.type !== 'character' || !char.isOwner || !linkedCreatures.includes(creatureUuid)) continue;
+        char.update({ 'system.linkedCreatures': linkedCreatures.filter(uuid => uuid !== creatureUuid) })
+          .catch((err: any) => console.error(SYSTEM.LOG.HEAD + 'Could not unlink the deleted creature', err));
+      }
+    });
+
+    // The sheet of a character lists its linked creatures (name, wounds,
+    // astral form): keep it up to date when one of them changes
+    Hooks.on('updateActor', (actor: any) => {
+      if (actor.type !== 'character' || !game.actors) return;
+      const creatureUuid = actor.uuid;
+      for (const char of game.actors as any) {
+        if (char.type !== 'character' || !char.sheet?.rendered) continue;
+        if (((char.system as any)?.linkedCreatures || []).includes(creatureUuid)) char.sheet.render(false);
       }
     });
 

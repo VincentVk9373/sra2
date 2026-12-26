@@ -4,6 +4,7 @@
  */
 
 import * as ItemSearch from '../../../item-search.js';
+import { getAstralAbilities } from '../canvas/astral-vision.js';
 import { RR_MAX, SKILL_SLUGS } from '../config/constants.js';
 
 /**
@@ -362,8 +363,95 @@ async function createContactFromActor(sourceActor: any, targetActor: any): Promi
 }
 
 /**
+ * Data of the actor created when a creature (spirit, sprite, companion…) is
+ * linked to a character: a copy of the dropped actor, named after its owner,
+ * filed next to it, owned by the same users (so the character's players can
+ * play it) and with a linked token.
+ */
+export function buildLinkedCreatureData(
+  sourceData: any,
+  owner: { name?: string; ownership?: Record<string, number>; folderId?: string | null },
+  isNameTaken: (name: string) => boolean = () => false
+): any {
+  const data: any = { ...sourceData };
+  delete data._id;
+
+  const baseName = `${sourceData.name} (${owner.name || 'Character'})`;
+  let name = baseName;
+  for (let n = 2; isNameTaken(name); n++) name = `${baseName} ${n}`;
+  data.name = name;
+
+  data.folder = owner.folderId ?? null;
+  if (owner.ownership) data.ownership = { ...owner.ownership };
+  data.prototypeToken = { ...(sourceData.prototypeToken ?? {}), actorLink: true };
+  return data;
+}
+
+/**
+ * Ask what a character dropped on a character sheet becomes: a contact (a
+ * feat) or a linked creature (an actor of its own). Null when the dialog is
+ * closed without a choice.
+ */
+async function askDroppedActorRole(sourceActor: any): Promise<'contact' | 'creature' | null> {
+  const name = Handlebars.escapeExpression(sourceActor.name ?? '');
+  // A spirit is most likely summoned, not met
+  const isSpirit = getAstralAbilities(sourceActor).astralBeing;
+  return new Promise(resolve => {
+    new Dialog({
+      title: game.i18n!.localize('SRA2.CREATURE.DROP_TITLE'),
+      content: `<p>${game.i18n!.format('SRA2.CREATURE.DROP_CONTENT', { name })}</p>`,
+      buttons: {
+        creature: {
+          icon: '<i class="fas fa-ghost"></i>',
+          label: game.i18n!.localize('SRA2.CREATURE.DROP_AS_CREATURE'),
+          callback: () => resolve('creature')
+        },
+        contact: {
+          icon: '<i class="fas fa-address-book"></i>',
+          label: game.i18n!.localize('SRA2.CREATURE.DROP_AS_CONTACT'),
+          callback: () => resolve('contact')
+        }
+      },
+      default: isSpirit ? 'creature' : 'contact',
+      close: () => resolve(null)
+    }).render(true);
+  });
+}
+
+/**
+ * Link a creature to a character: a copy of the dropped actor is created for
+ * this character and added to its linked creatures.
+ */
+async function linkCreatureToActor(sourceActor: any, actor: any): Promise<boolean> {
+  const creatureData = buildLinkedCreatureData(
+    sourceActor.toObject(),
+    { name: actor.name, ownership: actor.ownership, folderId: actor.folder?.id ?? null },
+    (name: string) => !!game.actors?.getName(name)
+  );
+
+  // Creating an actor takes a permission players do not have by default
+  let newCreature: any = null;
+  try {
+    newCreature = await Actor.create(creatureData);
+  } catch (error) {
+    console.error('Error creating the linked creature:', error);
+  }
+  if (!newCreature) {
+    ui.notifications?.error(game.i18n!.localize('SRA2.CREATURE.CREATION_ERROR'));
+    return false;
+  }
+
+  const linkedCreatures = (actor.system as any).linkedCreatures || [];
+  await actor.update({ 'system.linkedCreatures': [...linkedCreatures, newCreature.uuid] });
+
+  ui.notifications?.info(game.i18n!.format('SRA2.CREATURE.LINKED', { name: newCreature.name }));
+  return true;
+}
+
+/**
  * Handle actor drop on character sheet
- * Vehicles are linked, other actors create a contact feat
+ * Vehicles are linked; a character becomes a contact or a linked creature
+ * (the user chooses); other actors create a contact feat
  */
 export async function handleVehicleActorDrop(
   event: DragEvent,
@@ -371,16 +459,28 @@ export async function handleVehicleActorDrop(
 ): Promise<boolean> {
   const data = TextEditor.getDragEventData(event) as any;
 
-  // Handle Actor drops (specifically vehicle actors)
+  // Handle Actor drops
   if (data && data.type === 'Actor') {
     try {
       const sourceActor = await fromUuid(data.uuid) as any;
 
       if (!sourceActor) return false;
 
+      // An actor dropped on itself, or a creature that is already linked (its
+      // row on this very sheet, dragged a little): nothing to do
+      const alreadyLinked = ((actor.system as any).linkedCreatures || []).includes(sourceActor.uuid);
+      if (sourceActor.uuid === actor.uuid || alreadyLinked) return true;
+
       // Check if it's a vehicle actor or another actor type
       if (sourceActor.type !== 'vehicle') {
-        // Non-vehicle actor: create a contact feat from this actor
+        // A character: contact (a feat) or linked creature (an actor), as the user chooses
+        if (sourceActor.type === 'character') {
+          const role = await askDroppedActorRole(sourceActor);
+          if (role === 'creature') await linkCreatureToActor(sourceActor, actor);
+          else if (role === 'contact') await createContactFromActor(sourceActor, actor);
+          return true;
+        }
+        // Any other actor: create a contact feat from this actor
         await createContactFromActor(sourceActor, actor);
         return true;
       }

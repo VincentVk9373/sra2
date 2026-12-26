@@ -46,3 +46,30 @@ export function countFilledBoxes(boxes: boolean[]): number {
 export function clearBoxes(boxes: boolean[]): boolean[] {
   return boxes.map(() => false);
 }
+
+/**
+ * Does this actor carry at least one severe wound?
+ */
+export function hasSevereWound(actor: any): boolean {
+  const severe = actor?.system?.damage?.severe;
+  return Array.isArray(severe) && severe.some((wound: boolean) => wound === true);
+}
+
+/**
+ * Does a severe wound force this actor's rolls to disadvantage? Not while the
+ * wound is ignored (Stim patch and the like): `ignored` is the choice made for
+ * the roll at hand, and defaults to the one stored on the actor.
+ */
+export function isSevereWoundPenaltyActive(actor: any, ignored?: boolean): boolean {
+  if (!hasSevereWound(actor)) return false;
+  return !(ignored ?? actor?.system?.ignoreSevereWound === true);
+}
+
+/**
+ * Does this change of an actor's severe wound boxes leave none checked?
+ * (False for a change that does not touch them.) Once healed, a wound is no
+ * longer ignored: the next one counts again.
+ */
+export function clearsSevereWounds(severeChange: unknown): boolean {
+  return Array.isArray(severeChange) && !severeChange.some(Boolean);
+}

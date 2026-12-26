@@ -412,6 +412,39 @@
         }
     }
 
+    /* Ignore the severe wound for this roll (Stim patch…) */
+    .ignore-severe-wound {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin-top: 0.4rem;
+        padding: 0.2rem 0.5rem;
+        border: 1px dashed rgba(255, 107, 107, 0.6);
+        border-radius: var(--sr-border-radius-xs);
+        color: var(--sr-text-color-light);
+        font-size: 0.8rem;
+        cursor: pointer;
+
+        input[type="checkbox"] {
+            margin: 0;
+            cursor: pointer;
+        }
+
+        i {
+            color: #ff6b6b;
+        }
+
+        &.active {
+            border-style: solid;
+            border-color: #4caf50;
+            background: rgba(76, 175, 80, 0.12);
+
+            i {
+                color: #4caf50;
+            }
+        }
+    }
+
     /* Section Styles */
     .roll-section {
         background: rgba(0, 0, 0, 0.2);

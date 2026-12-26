@@ -304,6 +304,7 @@ export class CharacterSheetV2 extends CharacterSheet {
     const element = event.currentTarget as HTMLElement;
     const itemId = element.dataset.itemId;
     const vehicleUuid = element.dataset.vehicleUuid;
+    const creatureUuid = element.dataset.creatureUuid;
 
     const sheetEl = this.element instanceof HTMLElement ? this.element : (this.element as any)?.[0] as HTMLElement;
     if (!sheetEl) return;
@@ -324,6 +325,9 @@ export class CharacterSheetV2 extends CharacterSheet {
       if (!menu) {
         menu = sheetEl.querySelector(`.context-menu[data-vehicle-uuid="${vehicleUuid}"]`) as HTMLElement | null;
       }
+    } else if (creatureUuid) {
+      const row = (element as HTMLElement).closest('.row');
+      menu = row?.querySelector(`.context-menu[data-creature-uuid="${creatureUuid}"]`) as HTMLElement | null;
     } else {
       return;
     }

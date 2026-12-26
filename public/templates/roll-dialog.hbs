@@ -235,7 +235,7 @@
             <section class="roll-section roll-mode-section">
                 <h3 class="section-title">
                     <i class="fas fa-adjust"></i> {{localize "SRA2.ROLL_DIALOG.ROLL_MODE"}}
-                    {{#if hasSevereWound}}
+                    {{#if severeWoundForced}}
                     <span class="severe-wound-warning" title="{{localize 'SRA2.ROLL_DIALOG.SEVERE_WOUND_WARNING'}}">
                         <i class="fas fa-exclamation-triangle"></i> {{localize "SRA2.ROLL_DIALOG.FORCED_DISADVANTAGE"}}
                     </span>
@@ -243,22 +243,29 @@
                 </h3>
                 <div class="roll-mode-display">
                     <div class="roll-mode-options">
-                        <label class="roll-mode-option {{#if hasSevereWound}}disabled{{/if}}">
+                        <label class="roll-mode-option {{#if severeWoundForced}}disabled{{/if}}">
                             <input type="radio" name="roll-mode" value="normal" {{#if (eq rollMode "normal"
-                                )}}checked{{/if}} {{#if hasSevereWound}}disabled{{/if}} />
+                                )}}checked{{/if}} {{#if severeWoundForced}}disabled{{/if}} />
                             <span>{{localize "SRA2.ROLL_DIALOG.ROLL_MODE_NORMAL"}}</span>
                         </label>
-                        <label class="roll-mode-option disadvantage {{#if hasSevereWound}}forced{{/if}}">
+                        <label class="roll-mode-option disadvantage {{#if severeWoundForced}}forced{{/if}}">
                             <input type="radio" name="roll-mode" value="disadvantage" {{#if (eq rollMode "disadvantage"
-                                )}}checked{{/if}} {{#if hasSevereWound}}disabled{{/if}} />
-                            <span>{{localize "SRA2.ROLL_DIALOG.ROLL_MODE_DISADVANTAGE"}}{{#if hasSevereWound}} ({{localize "SRA2.ROLL_DIALOG.DISADVANTAGE_FORCED"}}){{/if}}</span>
+                                )}}checked{{/if}} {{#if severeWoundForced}}disabled{{/if}} />
+                            <span>{{localize "SRA2.ROLL_DIALOG.ROLL_MODE_DISADVANTAGE"}}{{#if severeWoundForced}} ({{localize "SRA2.ROLL_DIALOG.DISADVANTAGE_FORCED"}}){{/if}}</span>
                         </label>
-                        <label class="roll-mode-option advantage {{#if hasSevereWound}}disabled{{/if}}">
+                        <label class="roll-mode-option advantage {{#if severeWoundForced}}disabled{{/if}}">
                             <input type="radio" name="roll-mode" value="advantage" {{#if (eq rollMode "advantage"
-                                )}}checked{{/if}} {{#if hasSevereWound}}disabled{{/if}} />
+                                )}}checked{{/if}} {{#if severeWoundForced}}disabled{{/if}} />
                             <span>{{localize "SRA2.ROLL_DIALOG.ROLL_MODE_ADVANTAGE"}}</span>
                         </label>
                     </div>
+                    {{#if hasSevereWound}}
+                    <label class="ignore-severe-wound {{#if ignoreSevereWound}}active{{/if}}" title="{{localize 'SRA2.ROLL_DIALOG.IGNORE_SEVERE_WOUND_HINT'}}">
+                        <input type="checkbox" name="ignore-severe-wound" {{#if ignoreSevereWound}}checked{{/if}} />
+                        <i class="fas fa-syringe"></i>
+                        <span>{{localize "SRA2.ROLL_DIALOG.IGNORE_SEVERE_WOUND"}}</span>
+                    </label>
+                    {{/if}}
                 </div>
             </section>
 
