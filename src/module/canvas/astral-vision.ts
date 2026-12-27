@@ -138,6 +138,36 @@ export function getAstralAbilities(actor: any): AstralAbilities {
 }
 
 /**
+ * Names of the traits and powers that make a creature an astral being
+ * (a spirit materialises, a watcher has an astral form), in the languages of
+ * the compendiums: the ones migration 14.5.0 ticked the checkbox for.
+ */
+const ASTRAL_BEING_FEAT_NAMES = [
+  'Matérialisation', 'Materialization', 'Materialisierung', 'Материализация',
+  'Forme astrale', 'Astral Form', 'Astralgestalt', 'Астральная форма',
+];
+const ASTRAL_BEING_FEAT_TYPES = ['trait', 'power'];
+
+/** A feat name whatever its case and accents ("Materialisation" for "Matérialisation") */
+function normalizeFeatName(name: unknown): string {
+  return String(name ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
+/**
+ * Is this actor a spirit, as far as one can tell? An astral being by its
+ * checkbox, or by the name of one of its traits or powers: a creature that
+ * comes straight from a compendium may not have the checkbox yet.
+ */
+export function looksLikeAstralBeing(actor: any): boolean {
+  if (getAstralAbilities(actor).astralBeing) return true;
+  const names = ASTRAL_BEING_FEAT_NAMES.map(normalizeFeatName);
+  return (actor?.items ?? []).some((i: any) =>
+    i.type === 'feat' && ASTRAL_BEING_FEAT_TYPES.includes(i.system?.featType) && i.system?.active !== false
+    && names.includes(normalizeFeatName(i.name))
+  );
+}
+
+/**
  * Astral states this actor can be in. "physical" is always there: it is the
  * materialised state of an astral being and the dual state of a dual-natured
  * one (who needs no separate perception state).

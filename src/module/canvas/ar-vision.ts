@@ -115,6 +115,7 @@ uniform vec4 inputClamp;
 uniform vec3 glowColor;
 uniform float time;
 uniform float zoom;
+uniform float tokenAlpha;
 
 const float PI = 3.14159265359;
 const float DIST = 5.0;
@@ -123,14 +124,19 @@ const float ANGLES = 10.0;
 float inside(vec2 uv) {
   return step(3.5, step(inputClamp.x, uv.x) + step(inputClamp.y, uv.y) + step(uv.x, inputClamp.z) + step(uv.y, inputClamp.w));
 }
+// The picture as if the token were opaque: its own opacity (a hidden token
+// is half transparent for the GM…) comes baked in the input
+vec4 opaque(vec2 uv) {
+  return min(texture2D(uSampler, uv) / tokenAlpha, 1.0) * inside(uv);
+}
 float shapeAlpha(vec2 uv) {
-  return texture2D(uSampler, uv).a * inside(uv);
+  return opaque(uv).a;
 }
 
 void main(void) {
   vec2 px = inputSize.zw * zoom;
   vec2 uv = vTextureCoord;
-  vec4 src = texture2D(uSampler, uv) * inside(uv);
+  vec4 src = opaque(uv);
 
   // How much of the shape lies around this pixel (1 deep inside, 0 far away)
   float near = 0.0;
@@ -162,8 +168,19 @@ void main(void) {
   float halo = near * (1.0 - smoothstep(0.35, 1.0, src.a)) * 2.6 * pulse;
   halo = min(1.0 - src.a, halo);
 
-  gl_FragColor = vec4(body * src.a, src.a) + vec4(glowColor * halo, halo);
+  // The whole look, outline included, takes the opacity of the token back
+  gl_FragColor = (vec4(body * src.a, src.a) + vec4(glowColor * halo, halo)) * tokenAlpha;
 }`;
+
+/**
+ * Opacity of the object a filter is applied to, as the shader needs it: never
+ * so low that dividing by it blows up (such a token cannot be seen anyway).
+ */
+export function getFilterTargetAlpha(target: { worldAlpha?: number } | null | undefined): number {
+  const alpha = Number(target?.worldAlpha);
+  if (!Number.isFinite(alpha)) return 1;
+  return Math.min(1, Math.max(0.05, alpha));
+}
 
 let arFilter: any = null;
 
@@ -172,15 +189,17 @@ function getARFilter(): any {
   if (arFilter) return arFilter;
   class ARVisionFilter extends PIXI.Filter {
     constructor() {
-      super(ASTRAL_AURA_VERTEX, AR_FRAGMENT, { glowColor: AR_COLOR, time: 0, zoom: 1 });
+      super(ASTRAL_AURA_VERTEX, AR_FRAGMENT, { glowColor: AR_COLOR, time: 0, zoom: 1, tokenAlpha: 1 });
       (this as any).padding = AR_FILTER_PADDING;
     }
 
-    apply(filterManager: any, input: any, output: any, clearMode: any): void {
+    apply(filterManager: any, input: any, output: any, clearMode: any, currentState?: any): void {
       const uniforms = (this as any).uniforms;
       // Keep the outline the same size on the map whatever the zoom
       uniforms.zoom = Math.min(2, Math.max(0.35, canvas.stage?.worldTransform?.d ?? 1));
       uniforms.time = canvas.photosensitiveMode ? 0 : ((canvas.app.ticker.lastTime / 1000) * AR_ANIMATION_SPEED) % 3600;
+      // The filter is shared: each token brings its own opacity
+      uniforms.tokenAlpha = getFilterTargetAlpha(currentState?.target);
       filterManager.applyFilter(this, input, output, clearMode);
     }
   }

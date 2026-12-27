@@ -628,11 +628,15 @@ export class VehicleSheet extends ActorSheet {
   /**
    * Roll a test with one of the vehicle's own attributes (Autopilot, Handling)
    */
-  private _onRollVehicleAttribute(event: Event): void {
+  private async _onRollVehicleAttribute(event: Event): Promise<void> {
     event.preventDefault();
     const attribute = (event.currentTarget as HTMLElement).dataset.attribute as CombatHelpers.VehicleRollAttribute;
     const labelKey = CombatHelpers.VEHICLE_ROLL_ATTRIBUTES[attribute];
     if (!labelKey) return;
+
+    // A value typed a moment ago (the attributes of a custom vehicle…) is
+    // only saved with the form: save it first, so that the roll uses it
+    await this.submit();
 
     const rollRequestData = CombatHelpers.prepareVehicleAttributeRollRequest(
       this.actor,

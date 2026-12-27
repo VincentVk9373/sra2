@@ -2104,10 +2104,12 @@ export class CharacterSheet extends ActorSheet {
     const updatedDamage = SheetHelpers.parseDamageCheckboxChange(name, checked, currentDamage);
     if (!updatedDamage) return;
 
-    // Update the actor with the complete damage object
+    // Update the actor with the complete damage object. The update renders
+    // the sheet wherever it is open: the other users see the wound (and the
+    // "ignored" toggle that goes with it) change too.
     await this.actor.update({
       'system.damage': updatedDamage
-    } as any, { render: false });
+    } as any);
 
     // Force re-render to update CSS classes in template
     this.render(false);

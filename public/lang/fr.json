@@ -877,7 +877,8 @@
                     "MANIPULATION": "Sorts de manipulation",
                     "COUNTERSPELL": "Contresort"
                 }
-            }
+            },
+            "VEHICLE_CREATION_ERROR": "Impossible de créer le véhicule lié"
         },
         "COMBAT": {
             "ATTACK": "Attaque",
@@ -957,7 +958,8 @@
             "LOCATION_DISCOVERED": "Localisation découverte",
             "LOCATION_DISCOVERED_DESC": "La localisation physique de la cible a été découverte",
             "DEALS_DAMAGE": "{name} inflige {damage} dégâts",
-            "DEVICE_THRESHOLD_LABEL": "Seuil de l'appareil :"
+            "DEVICE_THRESHOLD_LABEL": "Seuil de l'appareil :",
+            "DEVICE_DISCONNECTED_NOTE": "Appareil déconnecté : l'atteindre suppose une connexion directe"
         },
         "BOOKMARKS": {
             "TITLE": "Actions Rapides",
@@ -1329,7 +1331,7 @@
             "INDEX": "Indice de l'appareil",
             "CONNECTED": "Connecté",
             "DISCONNECTED": "Déconnecté",
-            "CONNECTED_HINT": "Un appareil déconnecté (éteint, sans liaison sans fil) est hors de portée de la Matrice et n'apparaît pas en vision RA",
+            "CONNECTED_HINT": "Un appareil déconnecté (éteint, sans liaison sans fil) n'apparaît pas en vision RA et n'est accessible depuis la Matrice que par une connexion directe",
             "OUT_OF_ORDER": "Appareil hors service",
             "DESCRIPTION": "Description",
             "DESCRIPTION_PLACEHOLDER": "Ce que fait l'appareil, ce qu'il surveille ou verrouille...",

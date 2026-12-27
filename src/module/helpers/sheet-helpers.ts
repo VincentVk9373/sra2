@@ -4,7 +4,7 @@
  */
 
 import * as ItemSearch from '../../../item-search.js';
-import { getAstralAbilities } from '../canvas/astral-vision.js';
+import { looksLikeAstralBeing } from '../canvas/astral-vision.js';
 import { RR_MAX, SKILL_SLUGS } from '../config/constants.js';
 
 /**
@@ -384,7 +384,33 @@ export function buildLinkedCreatureData(
   data.folder = owner.folderId ?? null;
   if (owner.ownership) data.ownership = { ...owner.ownership };
   data.prototypeToken = { ...(sourceData.prototypeToken ?? {}), actorLink: true };
+  // The creatures of the dropped actor stay with it: the copy starts with none
+  if (sourceData.system) data.system = { ...sourceData.system, linkedCreatures: [] };
   return data;
+}
+
+/**
+ * A creature is linked to one character. Of the creatures listed by a
+ * character that is being created (a duplicate, an import…), those already
+ * linked to another character stay with it.
+ */
+export function creaturesNotLinkedElsewhere(linkedCreatures: string[], linkedElsewhere: string[][]): string[] {
+  const taken = new Set<string>(linkedElsewhere.flat());
+  return linkedCreatures.filter(uuid => !taken.has(uuid));
+}
+
+/**
+ * Can this user turn the dropped actor into a linked creature? The creature
+ * is a full copy of the actor, handed to the character's players: it takes
+ * the right to create actors, and to read the actor that is copied.
+ */
+export function canLinkAsCreature(
+  user: { isGM?: boolean } | null | undefined,
+  canCreateActors: boolean,
+  canReadSource: boolean
+): boolean {
+  if (!user) return false;
+  return user.isGM === true || (canCreateActors && canReadSource);
 }
 
 /**
@@ -395,27 +421,28 @@ export function buildLinkedCreatureData(
 async function askDroppedActorRole(sourceActor: any): Promise<'contact' | 'creature' | null> {
   const name = Handlebars.escapeExpression(sourceActor.name ?? '');
   // A spirit is most likely summoned, not met
-  const isSpirit = getAstralAbilities(sourceActor).astralBeing;
-  return new Promise(resolve => {
-    new Dialog({
-      title: game.i18n!.localize('SRA2.CREATURE.DROP_TITLE'),
-      content: `<p>${game.i18n!.format('SRA2.CREATURE.DROP_CONTENT', { name })}</p>`,
-      buttons: {
-        creature: {
-          icon: '<i class="fas fa-ghost"></i>',
-          label: game.i18n!.localize('SRA2.CREATURE.DROP_AS_CREATURE'),
-          callback: () => resolve('creature')
-        },
-        contact: {
-          icon: '<i class="fas fa-address-book"></i>',
-          label: game.i18n!.localize('SRA2.CREATURE.DROP_AS_CONTACT'),
-          callback: () => resolve('contact')
-        }
+  const isSpirit = looksLikeAstralBeing(sourceActor);
+  const choice = await (foundry as any).applications.api.DialogV2.wait({
+    window: { title: game.i18n!.localize('SRA2.CREATURE.DROP_TITLE'), icon: 'fas fa-ghost' },
+    position: { width: 460 },
+    content: `<p>${game.i18n!.format('SRA2.CREATURE.DROP_CONTENT', { name })}</p>`,
+    buttons: [
+      {
+        action: 'creature',
+        icon: 'fas fa-ghost',
+        label: game.i18n!.localize('SRA2.CREATURE.DROP_AS_CREATURE'),
+        default: isSpirit
       },
-      default: isSpirit ? 'creature' : 'contact',
-      close: () => resolve(null)
-    }).render(true);
+      {
+        action: 'contact',
+        icon: 'fas fa-address-book',
+        label: game.i18n!.localize('SRA2.CREATURE.DROP_AS_CONTACT'),
+        default: !isSpirit
+      }
+    ],
+    rejectClose: false
   });
+  return choice === 'creature' || choice === 'contact' ? choice : null;
 }
 
 /**
@@ -466,16 +493,26 @@ export async function handleVehicleActorDrop(
 
       if (!sourceActor) return false;
 
-      // An actor dropped on itself, or a creature that is already linked (its
-      // row on this very sheet, dragged a little): nothing to do
-      const alreadyLinked = ((actor.system as any).linkedCreatures || []).includes(sourceActor.uuid);
+      // An actor dropped on itself, or a creature or vehicle that is already
+      // linked (its row on this very sheet, dragged a little): nothing to do
+      const system = actor.system as any;
+      const alreadyLinked = (system.linkedCreatures || []).includes(sourceActor.uuid)
+        || (system.linkedVehicles || []).includes(sourceActor.uuid);
       if (sourceActor.uuid === actor.uuid || alreadyLinked) return true;
 
       // Check if it's a vehicle actor or another actor type
       if (sourceActor.type !== 'vehicle') {
-        // A character: contact (a feat) or linked creature (an actor), as the user chooses
+        // A character: contact (a feat) or linked creature (an actor), as the
+        // user chooses. Without the rights the copy takes, it is a contact,
+        // as it always was.
         if (sourceActor.type === 'character') {
-          const role = await askDroppedActorRole(sourceActor);
+          const user = game.user as any;
+          const mayLink = canLinkAsCreature(
+            user,
+            !!user && (Actor as any).canUserCreate(user),
+            !!user && sourceActor.testUserPermission(user, 'OBSERVER')
+          );
+          const role = mayLink ? await askDroppedActorRole(sourceActor) : 'contact';
           if (role === 'creature') await linkCreatureToActor(sourceActor, actor);
           else if (role === 'contact') await createContactFromActor(sourceActor, actor);
           return true;

@@ -2545,6 +2545,13 @@ function isDefaultDeviceImg(img) {
   if (!img || img === "icons/svg/mystery-man.svg") return true;
   return Object.values(DEVICE_TYPES).some((type) => type.img === img);
 }
+function getDeviceTypeChangeImages(newType, current, formImg) {
+  const typeImg = getDeviceTypeImg(newType);
+  const result = {};
+  if (isDefaultDeviceImg(formImg ?? current.img)) result.img = typeImg;
+  if (isDefaultDeviceImg(current.tokenImg)) result.tokenImg = typeImg;
+  return result;
+}
 function getDeviceDamageThresholds(firewall) {
   const fw = Math.max(0, Number(firewall) || 0);
   return { light: fw, severe: fw * 2, incapacitating: fw * 3 };
@@ -2565,13 +2572,16 @@ class DeviceDataModel extends foundry.abstract.TypeDataModel {
       }),
       index: new fields.NumberField({
         required: true,
+        // An emptied input goes back to the initial value instead of staying empty
+        nullable: false,
         initial: 3,
         min: DEVICE_INDEX_MIN,
         max: DEVICE_INDEX_MAX,
         integer: true,
         label: "SRA2.DEVICE.INDEX"
       }),
-      // A device that is switched off or has no wireless link cannot be reached from the Matrix
+      // A device that is switched off or has no wireless link does not show in AR,
+      // and is only reached from the Matrix through a direct connection
       connected: new fields.BooleanField({
         required: true,
         initial: true,
@@ -2829,6 +2839,19 @@ const models = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProper
   VehicleDataModel
 }, Symbol.toStringTag, { value: "Module" }));
 class SRA2Actor extends Actor {
+  /**
+   * The artwork of an actor nobody chose a picture for. A device gets the
+   * picture of its type (camera, lock…), on its sheet and on its token.
+   * Foundry relies on it to give a new actor its picture, and to hand a
+   * portrait chosen later to a token that still shows the default one.
+   */
+  static getDefaultArtwork(actorData) {
+    if (actorData?.type === "device") {
+      const img = getDeviceTypeImg(actorData.system?.deviceType ?? DEVICE_DEFAULT_TYPE);
+      return { img, texture: { src: img } };
+    }
+    return super.getDefaultArtwork(actorData);
+  }
   /**
    * Migrate legacy embedded item types before validation.
    * Runs before the document schema is validated, so invalid types can be fixed.
@@ -3137,6 +3160,27 @@ function getAstralAbilities(actor) {
     dual: has("dualNature"),
     astralBeing: has("astralBeing")
   };
+}
+const ASTRAL_BEING_FEAT_NAMES = [
+  "Matérialisation",
+  "Materialization",
+  "Materialisierung",
+  "Материализация",
+  "Forme astrale",
+  "Astral Form",
+  "Astralgestalt",
+  "Астральная форма"
+];
+const ASTRAL_BEING_FEAT_TYPES = ["trait", "power"];
+function normalizeFeatName(name) {
+  return String(name ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+function looksLikeAstralBeing(actor) {
+  if (getAstralAbilities(actor).astralBeing) return true;
+  const names = ASTRAL_BEING_FEAT_NAMES.map(normalizeFeatName);
+  return (actor?.items ?? []).some(
+    (i) => i.type === "feat" && ASTRAL_BEING_FEAT_TYPES.includes(i.system?.featType) && i.system?.active !== false && names.includes(normalizeFeatName(i.name))
+  );
 }
 function getAstralStates(actor) {
   const abilities = getAstralAbilities(actor);
@@ -4010,31 +4054,41 @@ function buildLinkedCreatureData(sourceData, owner, isNameTaken = () => false) {
   data.folder = owner.folderId ?? null;
   if (owner.ownership) data.ownership = { ...owner.ownership };
   data.prototypeToken = { ...sourceData.prototypeToken ?? {}, actorLink: true };
+  if (sourceData.system) data.system = { ...sourceData.system, linkedCreatures: [] };
   return data;
+}
+function creaturesNotLinkedElsewhere(linkedCreatures, linkedElsewhere) {
+  const taken = new Set(linkedElsewhere.flat());
+  return linkedCreatures.filter((uuid) => !taken.has(uuid));
+}
+function canLinkAsCreature(user, canCreateActors, canReadSource) {
+  if (!user) return false;
+  return user.isGM === true || canCreateActors && canReadSource;
 }
 async function askDroppedActorRole(sourceActor) {
   const name = Handlebars.escapeExpression(sourceActor.name ?? "");
-  const isSpirit = getAstralAbilities(sourceActor).astralBeing;
-  return new Promise((resolve) => {
-    new Dialog({
-      title: game.i18n.localize("SRA2.CREATURE.DROP_TITLE"),
-      content: `<p>${game.i18n.format("SRA2.CREATURE.DROP_CONTENT", { name })}</p>`,
-      buttons: {
-        creature: {
-          icon: '<i class="fas fa-ghost"></i>',
-          label: game.i18n.localize("SRA2.CREATURE.DROP_AS_CREATURE"),
-          callback: () => resolve("creature")
-        },
-        contact: {
-          icon: '<i class="fas fa-address-book"></i>',
-          label: game.i18n.localize("SRA2.CREATURE.DROP_AS_CONTACT"),
-          callback: () => resolve("contact")
-        }
+  const isSpirit = looksLikeAstralBeing(sourceActor);
+  const choice = await foundry.applications.api.DialogV2.wait({
+    window: { title: game.i18n.localize("SRA2.CREATURE.DROP_TITLE"), icon: "fas fa-ghost" },
+    position: { width: 460 },
+    content: `<p>${game.i18n.format("SRA2.CREATURE.DROP_CONTENT", { name })}</p>`,
+    buttons: [
+      {
+        action: "creature",
+        icon: "fas fa-ghost",
+        label: game.i18n.localize("SRA2.CREATURE.DROP_AS_CREATURE"),
+        default: isSpirit
       },
-      default: isSpirit ? "creature" : "contact",
-      close: () => resolve(null)
-    }).render(true);
+      {
+        action: "contact",
+        icon: "fas fa-address-book",
+        label: game.i18n.localize("SRA2.CREATURE.DROP_AS_CONTACT"),
+        default: !isSpirit
+      }
+    ],
+    rejectClose: false
   });
+  return choice === "creature" || choice === "contact" ? choice : null;
 }
 async function linkCreatureToActor(sourceActor, actor) {
   const creatureData = buildLinkedCreatureData(
@@ -4063,11 +4117,18 @@ async function handleVehicleActorDrop(event, actor) {
     try {
       const sourceActor = await fromUuid(data.uuid);
       if (!sourceActor) return false;
-      const alreadyLinked = (actor.system.linkedCreatures || []).includes(sourceActor.uuid);
+      const system = actor.system;
+      const alreadyLinked = (system.linkedCreatures || []).includes(sourceActor.uuid) || (system.linkedVehicles || []).includes(sourceActor.uuid);
       if (sourceActor.uuid === actor.uuid || alreadyLinked) return true;
       if (sourceActor.type !== "vehicle") {
         if (sourceActor.type === "character") {
-          const role = await askDroppedActorRole(sourceActor);
+          const user = game.user;
+          const mayLink = canLinkAsCreature(
+            user,
+            !!user && Actor.canUserCreate(user),
+            !!user && sourceActor.testUserPermission(user, "OBSERVER")
+          );
+          const role = mayLink ? await askDroppedActorRole(sourceActor) : "contact";
           if (role === "creature") await linkCreatureToActor(sourceActor, actor);
           else if (role === "contact") await createContactFromActor(sourceActor, actor);
           return true;
@@ -5198,6 +5259,8 @@ const SheetHelpers = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.define
   calculateRawDamageString,
   calculateSkillDicePool,
   calculateSpecDicePool,
+  canLinkAsCreature,
+  creaturesNotLinkedElsewhere,
   enableSectionNavigation,
   enrichFeats,
   filterItemRRForRoll,
@@ -6140,6 +6203,15 @@ class RollDialog extends Application {
         });
       }
     }
+    const rolledAttribute = this.rollData.linkedAttribute;
+    if (this.actor && rolledAttribute && !ACTOR_ATTRIBUTES.includes(rolledAttribute)) {
+      attributeOptions.length = 0;
+      attributeOptions.push({
+        value: rolledAttribute,
+        label: this.rollData.skillName || rolledAttribute,
+        diceValue: Number(this.actor.system?.attributes?.[rolledAttribute]) || 0
+      });
+    }
     context.attributeOptions = attributeOptions;
     let selectedAttribute = this.rollData.linkedAttribute;
     let hasSkillRating = false;
@@ -6605,7 +6677,7 @@ class RollDialog extends Application {
       }
       if (this.rollData.isDefend && !this.rollData.threshold) {
         if (!this.rollData.skillName && !this.rollData.specName && dicePool === 0) {
-          ui.notifications?.warn(game.i18n.localize("SRA2.ROLL_DIALOG.NO_SKILL_SELECTED") || "Please select a defense skill");
+          ui.notifications?.warn(game.i18n.localize("SRA2.FEATS.WEAPON.NO_SKILL_SELECTED"));
           return;
         }
       }
@@ -7345,6 +7417,7 @@ async function createRollChatMessage(attacker, defenders, attackerToken, rollDat
           cyberdeckItemId: rollData.itemId
         };
       }
+      if (isDevice && iceSystem.connected === false) defenseResult.deviceDisconnected = true;
     }
   }
   const defendersData = defenders.map(({ actor: a, token: t }) => {
@@ -7767,15 +7840,17 @@ const VEHICLE_ROLL_ATTRIBUTES = {
 };
 function getVehicleAttributeRR(vehicleActor, attribute) {
   const rrList = [];
+  const vehicleName = vehicleActor?.name || "Vehicle";
+  const taken = /* @__PURE__ */ new Set();
   for (const rrEntry of vehicleActor?.system?.rrList || []) {
     const rrTarget = rrEntry.rrTarget || "";
     const targetsAttribute = rrEntry.rrType === "attribute" && rrTarget === attribute;
-    if ((targetsAttribute || !rrTarget) && (rrEntry.rrValue || 0) > 0) {
-      rrList.push({
-        featName: vehicleActor.name || "Vehicle",
-        rrValue: rrEntry.rrValue || 0,
-        rrLabel: rrEntry.rrLabel || void 0
-      });
+    const rrValue = rrEntry.rrValue || 0;
+    if ((targetsAttribute || !rrTarget) && rrValue > 0) {
+      let featName = vehicleName;
+      for (let n = 2; taken.has(`${featName}-${rrValue}`); n++) featName = `${vehicleName} (${n})`;
+      taken.add(`${featName}-${rrValue}`);
+      rrList.push({ featName, rrValue, rrLabel: rrEntry.rrLabel || void 0 });
     }
   }
   return rrList;
@@ -7928,7 +8003,7 @@ async function createIceAttackMessage(iceActor, iceToken, defender, defenderToke
   const damageValue = iceSystem.damageValue || 0;
   const attackingIceTypes = ["blaster", "black", "killer"];
   if (!attackingIceTypes.includes(iceType)) {
-    ui.notifications?.warn(game.i18n.localize("SRA2.ICE.CANNOT_ATTACK"));
+    ui.notifications?.warn(game.i18n.localize("SRA2.ICE.ATTACK.CANNOT_ATTACK"));
     return;
   }
   const iceTokenUuid = iceToken?.uuid || iceToken?.document?.uuid;
@@ -9818,7 +9893,7 @@ class CharacterSheet extends ActorSheet {
     if (!updatedDamage) return;
     await this.actor.update({
       "system.damage": updatedDamage
-    }, { render: false });
+    });
     this.render(false);
   }
   /**
@@ -11715,11 +11790,12 @@ class VehicleSheet extends ActorSheet {
   /**
    * Roll a test with one of the vehicle's own attributes (Autopilot, Handling)
    */
-  _onRollVehicleAttribute(event) {
+  async _onRollVehicleAttribute(event) {
     event.preventDefault();
     const attribute = event.currentTarget.dataset.attribute;
     const labelKey = VEHICLE_ROLL_ATTRIBUTES[attribute];
     if (!labelKey) return;
+    await this.submit();
     const rollRequestData = prepareVehicleAttributeRollRequest(
       this.actor,
       attribute,
@@ -12398,23 +12474,49 @@ class DeviceSheet extends ActorSheet {
       height: 620,
       tabs: [],
       dragDrop: [],
-      submitOnChange: false
+      // Every field is saved as soon as it changes: the sheet shows values
+      // derived from them (Firewall, thresholds, out of order)
+      submitOnChange: true
     });
   }
   /**
-   * Handle form submission to update actor data. A device that still has the
-   * picture of its type follows the type when it changes.
+   * Handle form submission to update actor data. The pictures of a device
+   * that were not chosen by anybody follow its type when it changes.
    */
   async _updateObject(_event, formData) {
     const expandedData = handleSheetUpdate(this.actor, formData);
     const newType = expandedData.system?.deviceType;
-    if (newType && newType !== this.actor.system.deviceType && isDefaultDeviceImg(this.actor.img)) {
-      const img = getDeviceTypeImg(newType);
-      expandedData.img = img;
-      const tokenImg = this.actor.prototypeToken?.texture?.src;
-      if (isDefaultDeviceImg(tokenImg)) expandedData["prototypeToken.texture.src"] = img;
+    const typeChanged = !!newType && newType !== this.actor.system.deviceType;
+    if (typeChanged) {
+      const images = getDeviceTypeChangeImages(
+        newType,
+        { img: this.actor.img, tokenImg: this.actor.prototypeToken?.texture?.src },
+        expandedData.img
+      );
+      if (images.img) expandedData.img = images.img;
+      if (images.tokenImg) expandedData["prototypeToken.texture.src"] = images.tokenImg;
     }
-    return this.actor.update(expandedData);
+    const result = await this.actor.update(expandedData);
+    if (typeChanged) await this._updatePlacedTokenImages(newType);
+    if (!result) this.render(false);
+    return result;
+  }
+  /**
+   * The tokens already on a map keep a picture of their own: those that
+   * still show the picture of a device type follow the new type too.
+   */
+  async _updatePlacedTokenImages(newType) {
+    const actor = this.actor;
+    const img = getDeviceTypeImg(newType);
+    const tokenDocuments = actor.getDependentTokens?.() ?? [];
+    for (const tokenDocument of tokenDocuments) {
+      if (!tokenDocument?.id || tokenDocument.parent?.tokens?.get(tokenDocument.id) !== tokenDocument) continue;
+      const src = tokenDocument._source?.texture?.src ?? tokenDocument.texture?.src;
+      if (src === img || !isDefaultDeviceImg(src)) continue;
+      if (tokenDocument.actor?.system?.deviceType !== newType) continue;
+      if (!tokenDocument.canUserModify?.(game.user, "update")) continue;
+      await tokenDocument.update({ "texture.src": img }).catch((err) => console.error("SRA2 | Could not update the picture of a device token", err));
+    }
   }
   getData() {
     const context = super.getData();
@@ -12427,13 +12529,6 @@ class DeviceSheet extends ActorSheet {
     context.isGM = game.user?.isGM ?? false;
     context.isOutOfOrder = system.damage?.incapacitating === true;
     return context;
-  }
-  activateListeners(html) {
-    super.activateListeners(html);
-    const el = html[0];
-    el.querySelectorAll(
-      '.damage-track input[type="checkbox"], select[name="system.deviceType"], input[name="system.index"], input[name="system.connected"]'
-    ).forEach((elem) => elem.addEventListener("change", () => this.submit()));
   }
 }
 const SYSTEM_ID$1 = "sra2";
@@ -25282,6 +25377,7 @@ uniform vec4 inputClamp;
 uniform vec3 glowColor;
 uniform float time;
 uniform float zoom;
+uniform float tokenAlpha;
 
 const float PI = 3.14159265359;
 const float DIST = 5.0;
@@ -25290,14 +25386,19 @@ const float ANGLES = 10.0;
 float inside(vec2 uv) {
   return step(3.5, step(inputClamp.x, uv.x) + step(inputClamp.y, uv.y) + step(uv.x, inputClamp.z) + step(uv.y, inputClamp.w));
 }
+// The picture as if the token were opaque: its own opacity (a hidden token
+// is half transparent for the GM…) comes baked in the input
+vec4 opaque(vec2 uv) {
+  return min(texture2D(uSampler, uv) / tokenAlpha, 1.0) * inside(uv);
+}
 float shapeAlpha(vec2 uv) {
-  return texture2D(uSampler, uv).a * inside(uv);
+  return opaque(uv).a;
 }
 
 void main(void) {
   vec2 px = inputSize.zw * zoom;
   vec2 uv = vTextureCoord;
-  vec4 src = texture2D(uSampler, uv) * inside(uv);
+  vec4 src = opaque(uv);
 
   // How much of the shape lies around this pixel (1 deep inside, 0 far away)
   float near = 0.0;
@@ -25329,20 +25430,27 @@ void main(void) {
   float halo = near * (1.0 - smoothstep(0.35, 1.0, src.a)) * 2.6 * pulse;
   halo = min(1.0 - src.a, halo);
 
-  gl_FragColor = vec4(body * src.a, src.a) + vec4(glowColor * halo, halo);
+  // The whole look, outline included, takes the opacity of the token back
+  gl_FragColor = (vec4(body * src.a, src.a) + vec4(glowColor * halo, halo)) * tokenAlpha;
 }`;
+function getFilterTargetAlpha(target) {
+  const alpha = Number(target?.worldAlpha);
+  if (!Number.isFinite(alpha)) return 1;
+  return Math.min(1, Math.max(0.05, alpha));
+}
 let arFilter = null;
 function getARFilter() {
   if (arFilter) return arFilter;
   class ARVisionFilter extends PIXI.Filter {
     constructor() {
-      super(ASTRAL_AURA_VERTEX, AR_FRAGMENT, { glowColor: AR_COLOR, time: 0, zoom: 1 });
+      super(ASTRAL_AURA_VERTEX, AR_FRAGMENT, { glowColor: AR_COLOR, time: 0, zoom: 1, tokenAlpha: 1 });
       this.padding = AR_FILTER_PADDING;
     }
-    apply(filterManager, input, output, clearMode) {
+    apply(filterManager, input, output, clearMode, currentState) {
       const uniforms = this.uniforms;
       uniforms.zoom = Math.min(2, Math.max(0.35, canvas.stage?.worldTransform?.d ?? 1));
       uniforms.time = canvas.photosensitiveMode ? 0 : canvas.app.ticker.lastTime / 1e3 * AR_ANIMATION_SPEED % 3600;
+      uniforms.tokenAlpha = getFilterTargetAlpha(currentState?.target);
       filterManager.applyFilter(this, input, output, clearMode);
     }
   }
@@ -25783,16 +25891,8 @@ class SRA2System {
       if (userId !== game.user?.id || actor.system?.ignoreSevereWound !== true || hasSevereWound(actor)) return;
       actor.update({ "system.ignoreSevereWound": false }).catch((err) => console.error(SYSTEM$1.LOG.HEAD + "Could not reset the ignored severe wound", err));
     });
-    Hooks.on("preCreateActor", (actor, data) => {
-      if (actor.type !== "device") return;
-      const img = getDeviceTypeImg(actor.system?.deviceType);
-      const update = {};
-      if (isDefaultDeviceImg(data?.img)) update.img = img;
-      if (isDefaultDeviceImg(data?.prototypeToken?.texture?.src)) update["prototypeToken.texture.src"] = update.img ?? data.img;
-      if (Object.keys(update).length) actor.updateSource(update);
-    });
-    Hooks.on("deleteActor", (actor, _options, _userId) => {
-      if (actor.type !== "vehicle") return;
+    Hooks.on("deleteActor", (actor, _options, userId) => {
+      if (actor.type !== "vehicle" || game.user?.id !== userId) return;
       if (game.actors) {
         const vehicleUuid = actor.uuid;
         const characterActors = game.actors.filter((char) => {
@@ -25823,9 +25923,21 @@ class SRA2System {
       if (actor.type !== "character" || !game.actors) return;
       const creatureUuid = actor.uuid;
       for (const char of game.actors) {
-        if (char.type !== "character" || !char.sheet?.rendered) continue;
-        if ((char.system?.linkedCreatures || []).includes(creatureUuid)) char.sheet.render(false);
+        if (char.type !== "character") continue;
+        if (!(char.system?.linkedCreatures || []).includes(creatureUuid)) continue;
+        if (char.sheet?.rendered) char.sheet.render(false);
       }
+    });
+    Hooks.on("preCreateActor", (actor) => {
+      if (actor.type !== "character" || actor.pack || !game.actors) return;
+      const linkedCreatures = actor.system?.linkedCreatures || [];
+      if (!linkedCreatures.length) return;
+      const others = game.actors.filter((other) => other.type === "character");
+      const kept = creaturesNotLinkedElsewhere(
+        linkedCreatures,
+        others.map((other) => other.system?.linkedCreatures || [])
+      );
+      if (kept.length !== linkedCreatures.length) actor.updateSource({ "system.linkedCreatures": kept });
     });
     Hooks.on("createActor", async (actor, options, userId) => {
       if (game.user?.id !== userId) return;

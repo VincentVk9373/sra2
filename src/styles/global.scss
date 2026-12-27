@@ -991,6 +991,22 @@ select {
                 }
             }
 
+            // A matrix attack against a device that is disconnected
+            .device-disconnected-note {
+                margin-bottom: 0.4rem;
+                padding: 0.25rem 0.5rem;
+                border-radius: 6px;
+                border: 1px dashed rgba(255, 193, 7, 0.6);
+                background: rgba(255, 193, 7, 0.12);
+                color: #ffe082;
+                font-size: 0.75rem;
+                text-align: center;
+
+                i {
+                    margin-right: 0.25rem;
+                }
+            }
+
             .defense-outcome {
                 padding: 0.3rem 0.6rem;
                 border-radius: 6px;

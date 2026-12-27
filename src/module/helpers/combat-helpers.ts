@@ -343,15 +343,19 @@ export function getVehicleAttributeRR(
   attribute: VehicleRollAttribute
 ): Array<{ featName: string; rrValue: number; rrLabel?: string }> {
   const rrList: Array<{ featName: string; rrValue: number; rrLabel?: string }> = [];
+  const vehicleName = vehicleActor?.name || 'Vehicle';
+  const taken = new Set<string>();
   for (const rrEntry of vehicleActor?.system?.rrList || []) {
     const rrTarget = rrEntry.rrTarget || '';
     const targetsAttribute = rrEntry.rrType === 'attribute' && rrTarget === attribute;
-    if ((targetsAttribute || !rrTarget) && (rrEntry.rrValue || 0) > 0) {
-      rrList.push({
-        featName: vehicleActor.name || 'Vehicle',
-        rrValue: rrEntry.rrValue || 0,
-        rrLabel: rrEntry.rrLabel || undefined,
-      });
+    const rrValue = rrEntry.rrValue || 0;
+    if ((targetsAttribute || !rrTarget) && rrValue > 0) {
+      // The roll window tells its RR sources apart by name and value: number
+      // the entries it would take for one another (and tick together)
+      let featName = vehicleName;
+      for (let n = 2; taken.has(`${featName}-${rrValue}`); n++) featName = `${vehicleName} (${n})`;
+      taken.add(`${featName}-${rrValue}`);
+      rrList.push({ featName, rrValue, rrLabel: rrEntry.rrLabel || undefined });
     }
   }
   return rrList;
@@ -596,7 +600,7 @@ export async function createIceAttackMessage(
   // Only ICEs that can attack (not Patrol, Acid, Blocker, Glue, Tracker)
   const attackingIceTypes = ['blaster', 'black', 'killer'];
   if (!attackingIceTypes.includes(iceType)) {
-    ui.notifications?.warn(game.i18n!.localize('SRA2.ICE.CANNOT_ATTACK'));
+    ui.notifications?.warn(game.i18n!.localize('SRA2.ICE.ATTACK.CANNOT_ATTACK'));
     return;
   }
   

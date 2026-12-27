@@ -347,7 +347,8 @@
             "LOCATION_DISCOVERED": "Standort ermittelt",
             "LOCATION_DISCOVERED_DESC": "Der physische Standort des Ziels wurde ermittelt",
             "DEALS_DAMAGE": "{name} verursacht {damage} Schaden",
-            "DEVICE_THRESHOLD_LABEL": "Geräte-Schwellenwert:"
+            "DEVICE_THRESHOLD_LABEL": "Geräte-Schwellenwert:",
+            "DEVICE_DISCONNECTED_NOTE": "Getrenntes Gerät: Der Zugriff erfordert eine Direktverbindung"
         },
         "BOOKMARKS": {
             "TITLE": "Schnellaktionen",
@@ -988,7 +989,8 @@
                     "COMPILATION": "Kompilierung",
                     "DECOMPILATION": "Dekompilierung"
                 }
-            }
+            },
+            "VEHICLE_CREATION_ERROR": "Das verknüpfte Fahrzeug konnte nicht erstellt werden"
         },
         "SKILLS": {
             "BOOKMARKED": "Favorit",
@@ -1329,7 +1331,7 @@
             "INDEX": "Geräte-Index",
             "CONNECTED": "Verbunden",
             "DISCONNECTED": "Getrennt",
-            "CONNECTED_HINT": "Ein getrenntes Gerät (ausgeschaltet, ohne Funkverbindung) ist aus der Matrix nicht erreichbar und erscheint nicht in der AR-Sicht",
+            "CONNECTED_HINT": "Ein getrenntes Gerät (ausgeschaltet, ohne Funkverbindung) erscheint nicht in der AR-Sicht und ist aus der Matrix nur über eine Direktverbindung erreichbar",
             "OUT_OF_ORDER": "Gerät außer Betrieb",
             "DESCRIPTION": "Beschreibung",
             "DESCRIPTION_PLACEHOLDER": "Was das Gerät tut, was es überwacht oder verriegelt...",

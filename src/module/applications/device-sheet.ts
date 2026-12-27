@@ -1,5 +1,8 @@
 import * as SheetHelpers from '../helpers/sheet-helpers.js';
-import { DEVICE_TYPES, DEVICE_INDEX_MIN, DEVICE_INDEX_MAX, getDeviceTypeImg, isDefaultDeviceImg } from '../models/actor-device.js';
+import {
+  DEVICE_TYPES, DEVICE_INDEX_MIN, DEVICE_INDEX_MAX,
+  getDeviceTypeImg, getDeviceTypeChangeImages, isDefaultDeviceImg
+} from '../models/actor-device.js';
 
 /**
  * Device Sheet Application: camera, maglock, sensor, terminal…
@@ -13,27 +16,61 @@ export class DeviceSheet extends ActorSheet {
       height: 620,
       tabs: [],
       dragDrop: [],
-      submitOnChange: false,
+      // Every field is saved as soon as it changes: the sheet shows values
+      // derived from them (Firewall, thresholds, out of order)
+      submitOnChange: true,
     });
   }
 
   /**
-   * Handle form submission to update actor data. A device that still has the
-   * picture of its type follows the type when it changes.
+   * Handle form submission to update actor data. The pictures of a device
+   * that were not chosen by anybody follow its type when it changes.
    */
   protected override async _updateObject(_event: Event, formData: any): Promise<any> {
     const expandedData = SheetHelpers.handleSheetUpdate(this.actor, formData);
 
     const newType = expandedData.system?.deviceType;
-    if (newType && newType !== (this.actor.system as any).deviceType && isDefaultDeviceImg(this.actor.img)) {
-      const img = getDeviceTypeImg(newType);
-      expandedData.img = img;
-      // The prototype token follows, unless it was given a picture of its own
-      const tokenImg = (this.actor as any).prototypeToken?.texture?.src;
-      if (isDefaultDeviceImg(tokenImg)) expandedData['prototypeToken.texture.src'] = img;
+    const typeChanged = !!newType && newType !== (this.actor.system as any).deviceType;
+    if (typeChanged) {
+      const images = getDeviceTypeChangeImages(
+        newType,
+        { img: this.actor.img, tokenImg: (this.actor as any).prototypeToken?.texture?.src },
+        expandedData.img
+      );
+      if (images.img) expandedData.img = images.img;
+      if (images.tokenImg) expandedData['prototypeToken.texture.src'] = images.tokenImg;
     }
 
-    return this.actor.update(expandedData);
+    const result = await this.actor.update(expandedData);
+    if (typeChanged) await this._updatePlacedTokenImages(newType);
+    // Nothing to save (an index brought back within range to what it already
+    // was…): the update did not render, so show the data in place of what was typed
+    if (!result) this.render(false);
+    return result;
+  }
+
+  /**
+   * The tokens already on a map keep a picture of their own: those that
+   * still show the picture of a device type follow the new type too.
+   */
+  private async _updatePlacedTokenImages(newType: string): Promise<void> {
+    const actor = this.actor as any;
+    const img = getDeviceTypeImg(newType);
+    // Its own token for the actor of an unlinked token, else every token of the actor
+    const tokenDocuments: any[] = actor.getDependentTokens?.() ?? [];
+    for (const tokenDocument of tokenDocuments) {
+      // Only the tokens that are on a scene: the list also holds the temporary
+      // ones Foundry builds while a token is being dropped
+      if (!tokenDocument?.id || tokenDocument.parent?.tokens?.get(tokenDocument.id) !== tokenDocument) continue;
+      // The saved picture: the one the token shows lags behind while it animates
+      const src = tokenDocument._source?.texture?.src ?? tokenDocument.texture?.src;
+      if (src === img || !isDefaultDeviceImg(src)) continue;
+      // A token whose own data set another type is left alone
+      if (tokenDocument.actor?.system?.deviceType !== newType) continue;
+      if (!tokenDocument.canUserModify?.(game.user, 'update')) continue;
+      await tokenDocument.update({ 'texture.src': img })
+        .catch((err: any) => console.error('SRA2 | Could not update the picture of a device token', err));
+    }
   }
 
   override getData(): any {
@@ -49,15 +86,5 @@ export class DeviceSheet extends ActorSheet {
     context.isOutOfOrder = system.damage?.incapacitating === true;
 
     return context;
-  }
-
-  override activateListeners(html: JQuery): void {
-    super.activateListeners(html);
-    const el = html[0] as HTMLElement;
-
-    // Everything that changes what the sheet shows is saved at once
-    el.querySelectorAll<HTMLElement>(
-      '.damage-track input[type="checkbox"], select[name="system.deviceType"], input[name="system.index"], input[name="system.connected"]'
-    ).forEach(elem => elem.addEventListener('change', () => this.submit()));
   }
 }

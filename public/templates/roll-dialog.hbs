@@ -203,6 +203,8 @@
                         <span class="skill-name">{{skillDisplayName}}</span>
                         {{#if rollData.specName}}
                         <span class="skill-type">({{localize "SRA2.ROLL_DIALOG.SPECIALIZATION"}})</span>
+                        {{else if (eq rollData.itemType "attribute")}}
+                        {{!-- An attribute rolled on its own (a vehicle's Autopilot or Handling) is no skill --}}
                         {{else if rollData.skillName}}
                         <span class="skill-type">({{localize "SRA2.ROLL_DIALOG.SKILL"}})</span>
                         {{/if}}
@@ -251,7 +253,7 @@
                         <label class="roll-mode-option disadvantage {{#if severeWoundForced}}forced{{/if}}">
                             <input type="radio" name="roll-mode" value="disadvantage" {{#if (eq rollMode "disadvantage"
                                 )}}checked{{/if}} {{#if severeWoundForced}}disabled{{/if}} />
-                            <span>{{localize "SRA2.ROLL_DIALOG.ROLL_MODE_DISADVANTAGE"}}{{#if severeWoundForced}} ({{localize "SRA2.ROLL_DIALOG.DISADVANTAGE_FORCED"}}){{/if}}</span>
+                            <span>{{#if severeWoundForced}}{{localize "SRA2.ROLL_DIALOG.DISADVANTAGE_FORCED"}}{{else}}{{localize "SRA2.ROLL_DIALOG.ROLL_MODE_DISADVANTAGE"}}{{/if}}</span>
                         </label>
                         <label class="roll-mode-option advantage {{#if severeWoundForced}}disabled{{/if}}">
                             <input type="radio" name="roll-mode" value="advantage" {{#if (eq rollMode "advantage"

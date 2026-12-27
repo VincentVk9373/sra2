@@ -4,7 +4,7 @@ vi.mock('../../../item-search.js', () => ({
   normalizeSearchText: (t: string) => (t ?? '').toLowerCase(),
 }));
 
-const { buildLinkedCreatureData } = await import('../helpers/sheet-helpers.js');
+const { buildLinkedCreatureData, creaturesNotLinkedElsewhere, canLinkAsCreature } = await import('../helpers/sheet-helpers.js');
 
 const SPIRIT = {
   _id: 'spirit0000000001',
@@ -25,7 +25,7 @@ describe('buildLinkedCreatureData', () => {
     expect(data._id).toBeUndefined();
     expect(data.name).toBe('Fire spirit (Raven)');
     expect(data.type).toBe('character');
-    expect(data.system).toEqual(SPIRIT.system);
+    expect(data.system).toEqual({ ...SPIRIT.system, linkedCreatures: [] });
     expect(data.items).toEqual(SPIRIT.items);
   });
 
@@ -60,5 +60,39 @@ describe('buildLinkedCreatureData', () => {
     expect(data.name).toBe('Sprite (Glitch)');
     expect(data.ownership).toBeUndefined();
     expect(data.prototypeToken).toEqual({ actorLink: true });
+  });
+
+  it('the copy starts with no creature of its own: those of the dropped actor stay with it', () => {
+    const summoner = { name: 'Shaman', type: 'character', system: { linkedCreatures: ['Actor.spirit1'], essence: 6 } };
+    const data = buildLinkedCreatureData(summoner, OWNER);
+    expect(data.system).toEqual({ linkedCreatures: [], essence: 6 });
+    expect(summoner.system.linkedCreatures).toEqual(['Actor.spirit1']);
+  });
+});
+
+describe('creaturesNotLinkedElsewhere', () => {
+  it('a duplicated character does not take the creatures of the original', () => {
+    expect(creaturesNotLinkedElsewhere(['Actor.a', 'Actor.b'], [['Actor.a', 'Actor.b']])).toEqual([]);
+  });
+
+  it('a creature nobody else lists is kept (an import after its owner was deleted)', () => {
+    expect(creaturesNotLinkedElsewhere(['Actor.a', 'Actor.b'], [['Actor.b'], [], ['Actor.c']])).toEqual(['Actor.a']);
+    expect(creaturesNotLinkedElsewhere(['Actor.a'], [])).toEqual(['Actor.a']);
+    expect(creaturesNotLinkedElsewhere([], [['Actor.a']])).toEqual([]);
+  });
+});
+
+describe('canLinkAsCreature', () => {
+  it('the GM always can', () => {
+    expect(canLinkAsCreature({ isGM: true }, false, false)).toBe(true);
+  });
+
+  it('a player needs the right to create actors and to read the dropped actor', () => {
+    expect(canLinkAsCreature({ isGM: false }, true, true)).toBe(true);
+    // Could not create the copy: the drop stays a contact, as before
+    expect(canLinkAsCreature({ isGM: false }, false, true)).toBe(false);
+    // Would get a full copy of an actor they cannot open
+    expect(canLinkAsCreature({ isGM: false }, true, false)).toBe(false);
+    expect(canLinkAsCreature(null, true, true)).toBe(false);
   });
 });

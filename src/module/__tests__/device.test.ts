@@ -9,7 +9,7 @@ vi.mock('../models/item-feat.js', () => ({
   WEAPON_TYPES: {},
 }));
 
-const { DeviceDataModel, DEVICE_TYPES, getDeviceDamageThresholds, getDeviceTypeImg, isDefaultDeviceImg } =
+const { DeviceDataModel, DEVICE_TYPES, getDeviceDamageThresholds, getDeviceTypeImg, isDefaultDeviceImg, getDeviceTypeChangeImages } =
   await import('../models/actor-device.js');
 const { getDamageThresholds, hasOwnMatrixMonitor } = await import('../helpers/combat-helpers.js');
 
@@ -31,6 +31,13 @@ describe('device data model', () => {
     expect(getDeviceDamageThresholds(1)).toEqual({ light: 1, severe: 2, incapacitating: 3 });
     expect(getDeviceDamageThresholds(0)).toEqual({ light: 0, severe: 0, incapacitating: 0 });
     expect(getDeviceDamageThresholds(-3)).toEqual({ light: 0, severe: 0, incapacitating: 0 });
+  });
+
+  it('its index cannot be left empty: an emptied input goes back to the initial value', () => {
+    const index = (DeviceDataModel as any).defineSchema().index.options;
+    expect(index.nullable).toBe(false);
+    expect(index.initial).toBe(3);
+    expect([index.min, index.max, index.integer]).toEqual([1, 12, true]);
   });
 
   it('a device without an index counts as index 1', () => {
@@ -65,6 +72,29 @@ describe('device pictures', () => {
     expect(isDefaultDeviceImg('icons/svg/mystery-man.svg')).toBe(true);
     expect(isDefaultDeviceImg(DEVICE_TYPES.camera.img)).toBe(true);
     expect(isDefaultDeviceImg('worlds/my-world/door-lock.webp')).toBe(false);
+  });
+});
+
+describe('the pictures of a device follow its type', () => {
+  const CAMERA = DEVICE_TYPES.camera.img;
+  const LOCK = DEVICE_TYPES.lock.img;
+  const CUSTOM = 'worlds/my-world/door-lock.webp';
+
+  it('portrait and token follow as long as nobody chose a picture', () => {
+    expect(getDeviceTypeChangeImages('lock', { img: CAMERA, tokenImg: CAMERA })).toEqual({ img: LOCK, tokenImg: LOCK });
+    expect(getDeviceTypeChangeImages('lock', { img: undefined, tokenImg: 'icons/svg/mystery-man.svg' })).toEqual({ img: LOCK, tokenImg: LOCK });
+  });
+
+  it('a chosen picture is kept, each on its own', () => {
+    expect(getDeviceTypeChangeImages('lock', { img: CUSTOM, tokenImg: CUSTOM })).toEqual({});
+    expect(getDeviceTypeChangeImages('lock', { img: CUSTOM, tokenImg: CAMERA })).toEqual({ tokenImg: LOCK });
+    expect(getDeviceTypeChangeImages('lock', { img: CAMERA, tokenImg: CUSTOM })).toEqual({ img: LOCK });
+  });
+
+  it('a portrait picked in the sheet and not saved yet is not thrown away', () => {
+    expect(getDeviceTypeChangeImages('lock', { img: CAMERA, tokenImg: CAMERA }, CUSTOM)).toEqual({ tokenImg: LOCK });
+    // The sheet submits the picture it shows: the saved one, when nothing was picked
+    expect(getDeviceTypeChangeImages('lock', { img: CAMERA, tokenImg: CAMERA }, CAMERA)).toEqual({ img: LOCK, tokenImg: LOCK });
   });
 });
 

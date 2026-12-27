@@ -1032,6 +1032,19 @@ export class RollDialog extends Application {
       }
     }
     
+    // A roll on an attribute that is not one of a character's (the Autopilot
+    // or Handling of a vehicle): it is the only choice, with its own dice.
+    // Picking a character attribute there would empty the pool.
+    const rolledAttribute = this.rollData.linkedAttribute;
+    if (this.actor && rolledAttribute && !(ACTOR_ATTRIBUTES as readonly string[]).includes(rolledAttribute)) {
+      attributeOptions.length = 0;
+      attributeOptions.push({
+        value: rolledAttribute,
+        label: this.rollData.skillName || rolledAttribute,
+        diceValue: Number((this.actor.system as any)?.attributes?.[rolledAttribute]) || 0
+      });
+    }
+
     context.attributeOptions = attributeOptions;
     
     // Determine selected attribute: use linkedAttribute from rollData if set,
@@ -1714,7 +1727,7 @@ export class RollDialog extends Application {
       // Block defense roll if no skill/spec is selected (unless using threshold for NPCs)
       if (this.rollData.isDefend && !this.rollData.threshold) {
         if (!this.rollData.skillName && !this.rollData.specName && dicePool === 0) {
-          ui.notifications?.warn(game.i18n!.localize('SRA2.ROLL_DIALOG.NO_SKILL_SELECTED') || 'Please select a defense skill');
+          ui.notifications?.warn(game.i18n!.localize('SRA2.FEATS.WEAPON.NO_SKILL_SELECTED'));
           return;
         }
       }

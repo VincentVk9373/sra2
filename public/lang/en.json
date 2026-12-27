@@ -347,7 +347,8 @@
             "LOCATION_DISCOVERED": "Location discovered",
             "LOCATION_DISCOVERED_DESC": "Target's physical location has been discovered",
             "DEALS_DAMAGE": "{name} deals {damage} damage",
-            "DEVICE_THRESHOLD_LABEL": "Device threshold:"
+            "DEVICE_THRESHOLD_LABEL": "Device threshold:",
+            "DEVICE_DISCONNECTED_NOTE": "Disconnected device: reaching it takes a direct connection"
         },
         "BOOKMARKS": {
             "TITLE": "Quick Actions",
@@ -988,7 +989,8 @@
                     "COMPILATION": "Compilation",
                     "DECOMPILATION": "Decompilation"
                 }
-            }
+            },
+            "VEHICLE_CREATION_ERROR": "Could not create the linked vehicle"
         },
         "SKILLS": {
             "BOOKMARKED": "Favorite",
@@ -1329,7 +1331,7 @@
             "INDEX": "Device index",
             "CONNECTED": "Connected",
             "DISCONNECTED": "Disconnected",
-            "CONNECTED_HINT": "A disconnected device (switched off, no wireless link) is out of reach of the Matrix and does not show in AR vision",
+            "CONNECTED_HINT": "A disconnected device (switched off, no wireless link) does not show in AR vision and can only be reached from the Matrix through a direct connection",
             "OUT_OF_ORDER": "Device out of order",
             "DESCRIPTION": "Description",
             "DESCRIPTION_PLACEHOLDER": "What the device does, what it watches or locks...",

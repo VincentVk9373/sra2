@@ -33,6 +33,24 @@ export function isDefaultDeviceImg(img: unknown): boolean {
 }
 
 /**
+ * What changing the type of a device does to its pictures: the portrait and
+ * the prototype token each follow the new type as long as nobody chose a
+ * picture for them. `formImg` is the portrait as the sheet submits it, which
+ * may have been picked a moment ago and not be saved yet.
+ */
+export function getDeviceTypeChangeImages(
+  newType: unknown,
+  current: { img?: unknown; tokenImg?: unknown },
+  formImg?: unknown
+): { img?: string; tokenImg?: string } {
+  const typeImg = getDeviceTypeImg(newType);
+  const result: { img?: string; tokenImg?: string } = {};
+  if (isDefaultDeviceImg(formImg ?? current.img)) result.img = typeImg;
+  if (isDefaultDeviceImg(current.tokenImg)) result.tokenImg = typeImg;
+  return result;
+}
+
+/**
  * Matrix damage thresholds of a device: like a cyberdeck, it resists with its
  * Firewall (light: FW, severe: 2 × FW, incapacitating: 3 × FW).
  */
@@ -59,13 +77,16 @@ export class DeviceDataModel extends foundry.abstract.TypeDataModel<any, Actor> 
       }),
       index: new fields.NumberField({
         required: true,
+        // An emptied input goes back to the initial value instead of staying empty
+        nullable: false,
         initial: 3,
         min: DEVICE_INDEX_MIN,
         max: DEVICE_INDEX_MAX,
         integer: true,
         label: "SRA2.DEVICE.INDEX"
       }),
-      // A device that is switched off or has no wireless link cannot be reached from the Matrix
+      // A device that is switched off or has no wireless link does not show in AR,
+      // and is only reached from the Matrix through a direct connection
       connected: new fields.BooleanField({
         required: true,
         initial: true,

@@ -338,6 +338,11 @@
                     <span class="comparison-value defense">{{defenseResult.defenseSuccesses}}</span>
                 </div>
             </div>
+            {{#if defenseResult.deviceDisconnected}}
+            <div class="device-disconnected-note">
+                <i class="fas fa-plug-circle-xmark"></i> {{localize "SRA2.COMBAT.DEVICE_DISCONNECTED_NOTE"}}
+            </div>
+            {{/if}}
             {{#if defenseResult.isDraw}}
             <div class="defense-outcome">
                 <i class="fas fa-equals"></i> {{localize "SRA2.COMBAT.DRAW"}}

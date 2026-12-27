@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-const { debounceWithMaxWait, isAstralFormToken, perceivesAstral, getTokenAura, computeDiscCutout, auraTimeOffset, canSeeAstralForm, getAstralAbilities, getAstralStates, canEnterAstralState } =
+const { debounceWithMaxWait, isAstralFormToken, perceivesAstral, getTokenAura, computeDiscCutout, auraTimeOffset, canSeeAstralForm, getAstralAbilities, getAstralStates, canEnterAstralState, looksLikeAstralBeing } =
   await import('../canvas/astral-vision.js');
 
 /** Walls as [ax, ay, bx, by, blocksMove, blocksSight]; a collision test per polygon type */
@@ -186,6 +186,38 @@ describe('astral abilities granted by feats', () => {
     const spirit = { items: [feat('power', { astralBeing: true, astralProjection: true })] };
     expect(getAstralStates(spirit)).toEqual(['physical', 'astral']);
     expect(canEnterAstralState(spirit, 'projection')).toBe(false);
+  });
+});
+
+describe('telling a spirit from another creature', () => {
+  const feat = (featType: string, name: string, system: any = {}) => ({ type: 'feat', name, system: { featType, active: true, ...system } });
+
+  it('an astral being by its checkbox is a spirit, whatever the feat is called', () => {
+    expect(looksLikeAstralBeing({ items: [feat('power', 'Whatever', { astralBeing: true })] })).toBe(true);
+  });
+
+  it('a creature straight from a compendium is told by the name of its trait or power', () => {
+    // No checkbox yet: the compendiums write it with or without the accent
+    expect(looksLikeAstralBeing({ items: [feat('power', 'Materialisation')] })).toBe(true);
+    expect(looksLikeAstralBeing({ items: [feat('power', 'Matérialisation')] })).toBe(true);
+    expect(looksLikeAstralBeing({ items: [feat('power', ' MATERIALIZATION ')] })).toBe(true);
+    expect(looksLikeAstralBeing({ items: [feat('trait', 'Forme astrale')] })).toBe(true);
+    expect(looksLikeAstralBeing({ items: [feat('trait', 'Astral Form')] })).toBe(true);
+    // The astral being checkbox is unset, not missing
+    expect(looksLikeAstralBeing({ items: [feat('power', 'Materialisation', { astralBeing: false })] })).toBe(true);
+  });
+
+  it('other creatures are not spirits', () => {
+    expect(looksLikeAstralBeing(null)).toBe(false);
+    expect(looksLikeAstralBeing({})).toBe(false);
+    expect(looksLikeAstralBeing({ items: [] })).toBe(false);
+    expect(looksLikeAstralBeing({ items: [feat('power', 'Fear'), feat('trait', 'Dual Nature', { dualNature: true })] })).toBe(false);
+    // The name on something that is no trait or power, or on an inactive one
+    expect(looksLikeAstralBeing({ items: [feat('weapon', 'Materialization')] })).toBe(false);
+    expect(looksLikeAstralBeing({ items: [{ type: 'skill', name: 'Materialization', system: {} }] })).toBe(false);
+    expect(looksLikeAstralBeing({ items: [feat('power', 'Materialization', { active: false })] })).toBe(false);
+    // A name that only contains it
+    expect(looksLikeAstralBeing({ items: [feat('power', 'Materialization immunity')] })).toBe(false);
   });
 });
 

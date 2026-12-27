@@ -69,8 +69,22 @@ describe('getVehicleAttributeRR', () => {
     ]);
     expect(getVehicleAttributeRR(vehicle, 'handling')).toEqual([
       { featName: 'Roto-drone', rrValue: 1, rrLabel: 'Gyro' },
-      { featName: 'Roto-drone', rrValue: 1, rrLabel: undefined },
+      { featName: 'Roto-drone (2)', rrValue: 1, rrLabel: undefined },
     ]);
+  });
+
+  it('entries of the same value get a name of their own: the roll window ticks them one by one', () => {
+    const vehicle = makeVehicle([
+      { rrType: 'attribute', rrTarget: '', rrValue: 1 },
+      { rrType: 'attribute', rrTarget: 'handling', rrValue: 1 },
+      { rrType: 'attribute', rrTarget: 'handling', rrValue: 2 },
+      { rrType: 'attribute', rrTarget: '', rrValue: 1 },
+    ]);
+    const sources = getVehicleAttributeRR(vehicle, 'handling');
+    expect(sources.map((rr: any) => rr.featName)).toEqual(['Roto-drone', 'Roto-drone (2)', 'Roto-drone', 'Roto-drone (3)']);
+    // What the roll window keys its checkboxes on
+    const ids = sources.map((rr: any) => `${rr.featName}-${rr.rrValue}`);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('entries meant for the owner (skills) and empty ones are left out', () => {

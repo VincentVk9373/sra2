@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-const { isMatrixConnected, hasWirelessGear, seesAR, isConnectedEquipment, isARVisionActive } =
+const { isMatrixConnected, hasWirelessGear, seesAR, isConnectedEquipment, isARVisionActive, getFilterTargetAlpha } =
   await import('../canvas/ar-vision.js');
 
 const feat = (featType: string, system: any = {}) => ({ type: 'feat', system: { featType, active: true, ...system } });
@@ -151,5 +151,22 @@ describe('isARVisionActive', () => {
   it('it is on when the setting cannot be read', () => {
     (globalThis as any).game = { settings: { get: () => { throw new Error('not registered'); } } };
     expect(isARVisionActive([online])).toBe(true);
+  });
+});
+
+describe('getFilterTargetAlpha', () => {
+  it('the opacity of the token the look is drawn on', () => {
+    expect(getFilterTargetAlpha({ worldAlpha: 1 })).toBe(1);
+    // A hidden token, as the GM sees it
+    expect(getFilterTargetAlpha({ worldAlpha: 0.5 })).toBe(0.5);
+  });
+
+  it('stays usable as a divisor, and within range', () => {
+    expect(getFilterTargetAlpha({ worldAlpha: 0 })).toBe(0.05);
+    expect(getFilterTargetAlpha({ worldAlpha: 3 })).toBe(1);
+    expect(getFilterTargetAlpha({ worldAlpha: NaN })).toBe(1);
+    expect(getFilterTargetAlpha({})).toBe(1);
+    expect(getFilterTargetAlpha(undefined)).toBe(1);
+    expect(getFilterTargetAlpha(null)).toBe(1);
   });
 });

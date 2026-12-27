@@ -17,7 +17,6 @@ import * as CombatHelpers from "./helpers/combat-helpers.ts";
 import * as SheetHelpers from "./helpers/sheet-helpers.ts";
 import * as DiceRoller from "./helpers/dice-roller.ts";
 import { clearsSevereWounds, hasSevereWound } from "./helpers/damage-box-utils.ts";
-import { getDeviceTypeImg, isDefaultDeviceImg } from "./models/actor-device.ts";
 import { WEAPON_TYPES } from "./models/item-feat.ts";
 import { registerDiceSoNice, buildNormalAppearance, buildRiskAppearance } from "./helpers/dice-so-nice.ts";
 import { loadCombatantFromFlags, resolveDefenderForDefend, resolveDefenseSkillData } from "./helpers/actor-uuid-resolver.ts";
@@ -582,29 +581,19 @@ export class SRA2System {
         foundry.utils.setProperty(changes, 'system.ignoreSevereWound', false);
       }
     });
-    // Same thing after the fact, for an update the hook above did not see
-    // (the actor of an unlinked token)
+    // Same thing after the fact, as a safety net for an update the hook above
+    // did not see (one made with hooks turned off…)
     Hooks.on('updateActor', (actor: any, _changes: any, _options: any, userId: string) => {
       if (userId !== game.user?.id || actor.system?.ignoreSevereWound !== true || hasSevereWound(actor)) return;
       actor.update({ 'system.ignoreSevereWound': false })
         .catch((err: any) => console.error(SYSTEM.LOG.HEAD + 'Could not reset the ignored severe wound', err));
     });
 
-    // A new device gets the picture of its type (camera, lock…), on its
-    // sheet and on its token, unless it comes with a picture of its own
-    Hooks.on('preCreateActor', (actor: any, data: any) => {
-      if (actor.type !== 'device') return;
-      const img = getDeviceTypeImg(actor.system?.deviceType);
-      const update: any = {};
-      if (isDefaultDeviceImg(data?.img)) update.img = img;
-      if (isDefaultDeviceImg(data?.prototypeToken?.texture?.src)) update['prototypeToken.texture.src'] = update.img ?? data.img;
-      if (Object.keys(update).length) actor.updateSource(update);
-    });
-
     // Handle when vehicle is deleted
-    Hooks.on('deleteActor', (actor: any, _options: any, _userId: string) => {
-      // Only process vehicle actors
-      if (actor.type !== 'vehicle') return;
+    Hooks.on('deleteActor', (actor: any, _options: any, userId: string) => {
+      // Only process vehicle actors, on the client that deleted it (the others
+      // may not be allowed to edit the characters it was linked to)
+      if (actor.type !== 'vehicle' || game.user?.id !== userId) return;
 
       // Find all character actors that have this vehicle linked and remove it
       if (game.actors) {
@@ -647,9 +636,27 @@ export class SRA2System {
       if (actor.type !== 'character' || !game.actors) return;
       const creatureUuid = actor.uuid;
       for (const char of game.actors as any) {
-        if (char.type !== 'character' || !char.sheet?.rendered) continue;
-        if (((char.system as any)?.linkedCreatures || []).includes(creatureUuid)) char.sheet.render(false);
+        if (char.type !== 'character') continue;
+        // The list first: reading `sheet` builds the sheet of an actor that has none yet
+        if (!((char.system as any)?.linkedCreatures || []).includes(creatureUuid)) continue;
+        if (char.sheet?.rendered) char.sheet.render(false);
       }
+    });
+
+    // A creature is linked to one character: the copy of a character (a
+    // duplicate, or a character dropped as a creature) does not take the
+    // creatures of the original
+    Hooks.on('preCreateActor', (actor: any) => {
+      if (actor.type !== 'character' || actor.pack || !game.actors) return;
+      const linkedCreatures: string[] = (actor.system as any)?.linkedCreatures || [];
+      if (!linkedCreatures.length) return;
+      // The actor being created is not in the world yet: every character there is another one
+      const others = (game.actors as any).filter((other: any) => other.type === 'character');
+      const kept = SheetHelpers.creaturesNotLinkedElsewhere(
+        linkedCreatures,
+        others.map((other: any) => (other.system as any)?.linkedCreatures || [])
+      );
+      if (kept.length !== linkedCreatures.length) actor.updateSource({ 'system.linkedCreatures': kept });
     });
 
     // Hook to duplicate linked vehicles when duplicating a character actor

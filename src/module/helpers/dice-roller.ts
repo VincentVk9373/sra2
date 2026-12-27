@@ -994,6 +994,9 @@ async function createRollChatMessage(
           cyberdeckItemId: rollData.itemId
         };
       }
+      // A disconnected device is only reached through a direct connection:
+      // the card says so, and leaves it to the table
+      if (isDevice && iceSystem.connected === false) defenseResult.deviceDisconnected = true;
     }
   }
 
