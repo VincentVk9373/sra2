@@ -397,6 +397,34 @@
                         text-align: right;
                     }
 
+                    /* Stim patch: severe wound ignored for now */
+                    .ignore-severe-wound-toggle {
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        width: 22px;
+                        height: 22px;
+                        border: 1px solid rgba(255, 71, 87, 0.6);
+                        border-radius: 50%;
+                        color: #ff4757;
+                        font-size: 0.75rem;
+                        cursor: pointer;
+                        opacity: 0.75;
+                        transition: all 0.2s;
+
+                        &:hover {
+                            opacity: 1;
+                        }
+
+                        &.active {
+                            border-color: #2ed573;
+                            color: #2ed573;
+                            background: rgba(46, 213, 115, 0.15);
+                            box-shadow: 0 0 6px rgba(46, 213, 115, 0.5);
+                            opacity: 1;
+                        }
+                    }
+
                     .track-boxes {
                         display: flex;
                         align-items: center;

@@ -4,7 +4,8 @@
             "character": "Character",
             "vehicle": "Vehicle / Drone",
             "ice": "ICE",
-            "server": "Server"
+            "server": "Server",
+            "device": "Device"
         },
         "Item": {
             "skill": "Skill",
@@ -38,7 +39,8 @@
             "FEAT": "SRA2 Feat Sheet",
             "SKILL": "SRA2 Skill Sheet",
             "SPECIALIZATION": "SRA2 Specialization Sheet",
-            "METATYPE": "SRA2 Metatype Sheet"
+            "METATYPE": "SRA2 Metatype Sheet",
+            "DEVICE": "SRA2 Device Sheet"
         },
         "ACTOR": {
             "CHARACTER_NAME": "Character Name"
@@ -189,7 +191,9 @@
                 "LIGHT_FORMULA": "Light: VD > Structure + Armor",
                 "SEVERE_FORMULA": "Severe: VD > (2 × Structure) + Armor",
                 "INCAPACITATING_FORMULA": "Incapacitating: VD > (3 × Structure) + Armor"
-            }
+            },
+            "ROLL_AUTOPILOT_TEST": "Roll an Autopilot test",
+            "ROLL_HANDLING_TEST": "Roll a manoeuvre test (Handling)"
         },
         "ICE": {
             "NAME": "ICE Name",
@@ -342,7 +346,9 @@
             "APPLY_CONNECTION_LOCK": "Lock connection",
             "LOCATION_DISCOVERED": "Location discovered",
             "LOCATION_DISCOVERED_DESC": "Target's physical location has been discovered",
-            "DEALS_DAMAGE": "{name} deals {damage} damage"
+            "DEALS_DAMAGE": "{name} deals {damage} damage",
+            "DEVICE_THRESHOLD_LABEL": "Device threshold:",
+            "DEVICE_DISCONNECTED_NOTE": "Disconnected device: reaching it takes a direct connection"
         },
         "BOOKMARKS": {
             "TITLE": "Quick Actions",
@@ -474,7 +480,10 @@
             "GAUGE_TYPE": "Gauge Type",
             "GAUGE_PHYSICAL": "Physical",
             "GAUGE_MAGIC": "Magic",
-            "GAUGE_MATRIX": "Matrix"
+            "GAUGE_MATRIX": "Matrix",
+            "IGNORE_SEVERE_WOUND": "Severe wound ignored",
+            "IGNORE_SEVERE_WOUND_OFF": "Stim patch: ignore the disadvantage of the severe wound",
+            "IGNORE_SEVERE_WOUND_ON": "Severe wound ignored (Stim patch): click to bring the disadvantage back"
         },
         "FEATS": {
             "BOOKMARKED": "Favorite",
@@ -894,7 +903,8 @@
                     "VTOL": "VTOL (Autopilot 6, Structure 10, Handling 3, Speed 8, Armor 0)",
                     "T_BIRD": "T-Bird (Autopilot 6, Structure 10, Handling 3, Speed 10, Armor 0)",
                     "GLIDER_WING": "Glider wing (Autopilot 6, Structure 3, Handling 7, Speed 4, Armor 0)"
-                }
+                },
+                "ROLL_HANDLING_SHORT": "Roll handling"
             },
             "CYBERDECK": {
                 "SECTION_TITLE": "Cyberdeck Information",
@@ -979,7 +989,8 @@
                     "COMPILATION": "Compilation",
                     "DECOMPILATION": "Decompilation"
                 }
-            }
+            },
+            "VEHICLE_CREATION_ERROR": "Could not create the linked vehicle"
         },
         "SKILLS": {
             "BOOKMARKED": "Favorite",
@@ -1135,6 +1146,10 @@
             "GEMINI": {
                 "TITLE": "Gemini API Key",
                 "DESC": "Google Gemini API key for portrait image generation. Leave empty to disable."
+            },
+            "AR_VISION": {
+                "TITLE": "AR vision: show connected equipment",
+                "DESC": "A character connected to the Matrix (AR or VR) sees, among the visible tokens, connected equipment circled with a glow: vehicles and drones, devices (cameras, locks…), servers, ICE and connected characters carrying cyberware or a cyberdeck. A character that is offline or disconnected sees none of it, and its own gear no longer shows to others."
             }
         },
         "ANARCHY_COUNTER": {
@@ -1222,7 +1237,9 @@
                 "MINOR_COMPLICATION": "Minor complication",
                 "CRITICAL_COMPLICATION": "Critical complication",
                 "DISASTER": "Disaster"
-            }
+            },
+            "IGNORE_SEVERE_WOUND": "Ignore the severe wound (Stim patch…)",
+            "IGNORE_SEVERE_WOUND_HINT": "The severe wound no longer forces disadvantage on this roll"
         },
         "REFERENCE": "Reference",
         "BIO": "Bio",
@@ -1294,6 +1311,48 @@
             "GENERATE_PORTRAIT": "Generate AI Portrait",
             "GENERATING_IMAGE": "Generating portrait...",
             "IMAGE_GENERATED": "Portrait generated successfully!"
+        },
+        "CREATURE": {
+            "SECTION": "Linked creatures",
+            "DROP_TITLE": "Add to the character",
+            "DROP_CONTENT": "Add <strong>{name}</strong> as a contact, or as a linked creature (spirit, sprite, companion…)? A linked creature is a copy of this actor that the character's players can play.",
+            "DROP_AS_CREATURE": "Linked creature",
+            "DROP_AS_CONTACT": "Contact",
+            "LINKED": "Creature \"{name}\" linked to the character",
+            "UNLINKED": "Creature unlinked from the character",
+            "CREATION_ERROR": "Could not create the linked creature",
+            "OPEN_SHEET": "Open the creature's sheet",
+            "OPEN_SHEET_ERROR": "Error opening the creature's sheet",
+            "UNLINK": "Unlink the creature"
+        },
+        "DEVICE": {
+            "NAME": "Device name",
+            "DEVICE_TYPE": "Device type",
+            "INDEX": "Device index",
+            "CONNECTED": "Connected",
+            "DISCONNECTED": "Disconnected",
+            "CONNECTED_HINT": "A disconnected device (switched off, no wireless link) does not show in AR vision and can only be reached from the Matrix through a direct connection",
+            "OUT_OF_ORDER": "Device out of order",
+            "DESCRIPTION": "Description",
+            "DESCRIPTION_PLACEHOLDER": "What the device does, what it watches or locks...",
+            "ATTRIBUTES": {
+                "LABEL": "Attributes",
+                "INDEX_DESC": "From 1 (consumer gadget) to 12 (cutting-edge military hardware)",
+                "FIREWALL": "Firewall",
+                "FIREWALL_DESC": "Equal to the device index",
+                "THRESHOLD": "Threshold",
+                "THRESHOLD_DESC": "Successes opposed to a matrix action against the device (equal to its index)",
+                "DAMAGE_THRESHOLDS": "Damage thresholds",
+                "DAMAGE_THRESHOLDS_DESC": "Light / severe / incapacitating: Firewall, 2 × Firewall, 3 × Firewall"
+            },
+            "TYPES": {
+                "CAMERA": "Camera",
+                "LOCK": "Lock",
+                "SENSOR": "Sensor",
+                "TERMINAL": "Terminal",
+                "COMMLINK": "Commlink",
+                "OTHER": "Other device"
+            }
         }
     }
 }

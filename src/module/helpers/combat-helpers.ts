@@ -56,6 +56,15 @@ export function calculateDamageThresholds(
 }
 
 /**
+ * Matrix entities with a condition monitor of their own and fixed thresholds:
+ * ICE and devices (camera, lock…). They do not roll: a matrix action against
+ * them is opposed by a fixed number of successes.
+ */
+export function hasOwnMatrixMonitor(actor: any): boolean {
+  return actor?.type === 'ice' || actor?.type === 'device';
+}
+
+/**
  * Get damage thresholds for a defender based on damage type
  * @param defenderActor - The defender actor
  * @param damageType - Type of damage: 'physical', 'mental', or 'matrix'
@@ -67,10 +76,11 @@ export function getDamageThresholds(
 ): { light: number; severe?: number; incapacitating: number } {
   const defenderSystem = defenderActor.system as any;
   const isVehicle = defenderActor.type === 'vehicle';
-  const isIce = defenderActor.type === 'ice';
+  const isIce = hasOwnMatrixMonitor(defenderActor);
   
   if (isIce) {
     // For ICE, thresholds are based on FW = 1: light = 1, severe = 2, incapacitating = 3
+    // (a device has its own, based on its Firewall)
     return defenderSystem.damageThresholds || {
       light: 1,
       severe: 2,
@@ -314,6 +324,69 @@ export function buildAttackSkillOptionsHtml(
  * REMOVED: Attack result display and chat message creation
  */
 
+/** Attributes a vehicle or drone rolls on its own: acting autonomously, or manoeuvring */
+export const VEHICLE_ROLL_ATTRIBUTES = {
+  autopilot: 'SRA2.VEHICLE.ATTRIBUTES.AUTOPILOT',
+  handling: 'SRA2.VEHICLE.ATTRIBUTES.HANDLING',
+} as const;
+
+export type VehicleRollAttribute = keyof typeof VEHICLE_ROLL_ATTRIBUTES;
+
+/**
+ * Risk Reduction a vehicle brings to a roll of one of its own attributes,
+ * from its RR list: the entries without a target, and those targeting that
+ * attribute. (Entries targeting a skill or a specialization are for the
+ * owner's rolls.)
+ */
+export function getVehicleAttributeRR(
+  vehicleActor: any,
+  attribute: VehicleRollAttribute
+): Array<{ featName: string; rrValue: number; rrLabel?: string }> {
+  const rrList: Array<{ featName: string; rrValue: number; rrLabel?: string }> = [];
+  const vehicleName = vehicleActor?.name || 'Vehicle';
+  const taken = new Set<string>();
+  for (const rrEntry of vehicleActor?.system?.rrList || []) {
+    const rrTarget = rrEntry.rrTarget || '';
+    const targetsAttribute = rrEntry.rrType === 'attribute' && rrTarget === attribute;
+    const rrValue = rrEntry.rrValue || 0;
+    if ((targetsAttribute || !rrTarget) && rrValue > 0) {
+      // The roll window tells its RR sources apart by name and value: number
+      // the entries it would take for one another (and tick together)
+      let featName = vehicleName;
+      for (let n = 2; taken.has(`${featName}-${rrValue}`); n++) featName = `${vehicleName} (${n})`;
+      taken.add(`${featName}-${rrValue}`);
+      rrList.push({ featName, rrValue, rrLabel: rrEntry.rrLabel || undefined });
+    }
+  }
+  return rrList;
+}
+
+/**
+ * Roll request for a test a vehicle or drone makes with one of its own
+ * attributes: Autopilot (it acts on its own) or Handling (a manoeuvre).
+ * The attribute is the dice pool. Returns null when it has no dice.
+ */
+export function prepareVehicleAttributeRollRequest(
+  vehicleActor: any,
+  attribute: VehicleRollAttribute,
+  attributeLabel: string
+): any | null {
+  const dicePool = Number(vehicleActor?.system?.attributes?.[attribute]) || 0;
+  if (dicePool <= 0) return null;
+  const vehicleName = vehicleActor.name || 'Vehicle';
+  return {
+    itemType: 'attribute',
+    itemName: `${attributeLabel} (${vehicleName})`,
+    skillName: attributeLabel,
+    skillLevel: dicePool,
+    linkedAttribute: attribute,
+    actorId: vehicleActor.id,
+    actorUuid: vehicleActor.uuid,
+    actorName: vehicleName,
+    rrList: getVehicleAttributeRR(vehicleActor, attribute),
+  };
+}
+
 /**
  * Prepare vehicle/drone weapon attack data for dice rolling
  * Vehicles use autopilot as dice pool instead of skills
@@ -527,7 +600,7 @@ export async function createIceAttackMessage(
   // Only ICEs that can attack (not Patrol, Acid, Blocker, Glue, Tracker)
   const attackingIceTypes = ['blaster', 'black', 'killer'];
   if (!attackingIceTypes.includes(iceType)) {
-    ui.notifications?.warn(game.i18n!.localize('SRA2.ICE.CANNOT_ATTACK'));
+    ui.notifications?.warn(game.i18n!.localize('SRA2.ICE.ATTACK.CANNOT_ATTACK'));
     return;
   }
   
@@ -663,7 +736,8 @@ export async function applyDamage(defenderUuid: string, damageValue: number, def
   
   const defenderSystem = defenderActor.system as any;
   const isVehicle = defenderActor.type === 'vehicle';
-  const isIce = defenderActor.type === 'ice';
+  // ICE and devices: whatever hits them goes to their own (matrix) condition monitor
+  const isIce = hasOwnMatrixMonitor(defenderActor);
   
   // Get damage thresholds using the helper function
   const damageThresholds = getDamageThresholds(defenderActor, damageType);

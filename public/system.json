@@ -140,7 +140,8 @@
       "character": {},
       "vehicle": {},
       "ice": {},
-      "server": {}
+      "server": {},
+      "device": {}
     },
     "Item": {
       "skill": {},

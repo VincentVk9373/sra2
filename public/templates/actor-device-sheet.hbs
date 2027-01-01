@@ -1,0 +1,119 @@
+<form class="{{cssClass}} sra2-ice-sheet sra2-device-sheet" autocomplete="off">
+  <header class="sheet-header">
+    <img class="profile-img" src="{{actor.img}}" data-edit="img" title="{{actor.name}}" />
+    <div class="header-fields">
+      <div class="damage-track">
+        <div class="damage-group light">
+          <span class="track-label">{{localize "SRA2.DAMAGE.LIGHT"}}</span>
+          <div class="track-boxes">
+            {{#each system.damage.light}}
+            <label class="track-box {{#if this}}checked{{/if}}">
+              <input type="checkbox" name="system.damage.light.{{@index}}" {{#if this}}checked{{/if}} />
+              <span class="box-circle"></span>
+            </label>
+            {{/each}}
+          </div>
+        </div>
+        <div class="damage-group severe">
+          <span class="track-label">{{localize "SRA2.DAMAGE.SEVERE"}}</span>
+          <div class="track-boxes">
+            {{#each system.damage.severe}}
+            <label class="track-box {{#if this}}checked{{/if}}">
+              <input type="checkbox" name="system.damage.severe.{{@index}}" {{#if this}}checked{{/if}} />
+              <span class="box-circle"></span>
+            </label>
+            {{/each}}
+          </div>
+        </div>
+        <div class="damage-group incapacitating">
+          <span class="track-label">{{localize "SRA2.DAMAGE.INCAPACITATING"}}</span>
+          <div class="track-boxes">
+            <label class="track-box {{#if system.damage.incapacitating}}checked{{/if}}">
+              <input type="checkbox" name="system.damage.incapacitating" {{#if system.damage.incapacitating}}checked{{/if}} />
+              <span class="box-circle"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="charname">
+        <h1 class=""><input name="name" type="text" value="{{actor.name}}"
+            placeholder="{{localize 'SRA2.DEVICE.NAME'}}" /></h1>
+        <div class="reference-field">
+          <input type="text" name="system.reference" value="{{system.reference}}" placeholder="{{localize 'SRA2.REFERENCE'}}" />
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="sheet-content">
+    <section class="sheet-body">
+      <!-- Device type and matrix link -->
+      <div class="ice-type-section device-type-section">
+        <h2><i class="fas {{deviceTypeIcon}}"></i> {{localize "SRA2.DEVICE.DEVICE_TYPE"}}</h2>
+        <div class="device-type-row">
+          <select name="system.deviceType" class="ice-type-select">
+            {{#each deviceTypes}}
+            <option value="{{@key}}" {{#if (eq @key ../system.deviceType)}}selected{{/if}}>{{localize this.label}}</option>
+            {{/each}}
+          </select>
+          <label class="device-connected {{#if system.connected}}active{{/if}}" title="{{localize 'SRA2.DEVICE.CONNECTED_HINT'}}">
+            <input type="checkbox" name="system.connected" {{#if system.connected}}checked{{/if}} />
+            <i class="fas fa-wifi"></i>
+            <span>{{#if system.connected}}{{localize "SRA2.DEVICE.CONNECTED"}}{{else}}{{localize "SRA2.DEVICE.DISCONNECTED"}}{{/if}}</span>
+          </label>
+        </div>
+        {{#if isOutOfOrder}}
+        <div class="device-out-of-order"><i class="fas fa-triangle-exclamation"></i> {{localize "SRA2.DEVICE.OUT_OF_ORDER"}}</div>
+        {{/if}}
+      </div>
+
+      <!-- Device attributes -->
+      <div class="ice-attributes">
+        <h2>{{localize "SRA2.DEVICE.ATTRIBUTES.LABEL"}}</h2>
+        <div class="attribute-grid">
+          <div class="attribute">
+            <label>{{localize "SRA2.DEVICE.INDEX"}}</label>
+            <div class="attribute-controls">
+              <input type="number" name="system.index" value="{{system.index}}" min="{{indexMin}}" max="{{indexMax}}" />
+            </div>
+            <span class="attribute-description">{{localize "SRA2.DEVICE.ATTRIBUTES.INDEX_DESC"}}</span>
+          </div>
+          <div class="attribute">
+            <label>{{localize "SRA2.DEVICE.ATTRIBUTES.FIREWALL"}}</label>
+            <div class="attribute-controls">
+              <span class="attribute-value">{{system.attributes.firewall}}</span>
+            </div>
+            <span class="attribute-description">{{localize "SRA2.DEVICE.ATTRIBUTES.FIREWALL_DESC"}}</span>
+          </div>
+          <div class="attribute">
+            <label>{{localize "SRA2.DEVICE.ATTRIBUTES.THRESHOLD"}}</label>
+            <div class="attribute-controls">
+              <span class="attribute-value">{{system.threshold}}</span>
+            </div>
+            <span class="attribute-description">{{localize "SRA2.DEVICE.ATTRIBUTES.THRESHOLD_DESC"}}</span>
+          </div>
+          <div class="attribute">
+            <label>{{localize "SRA2.DEVICE.ATTRIBUTES.DAMAGE_THRESHOLDS"}}</label>
+            <div class="attribute-controls">
+              <span class="attribute-value">{{system.damageThresholds.light}} / {{system.damageThresholds.severe}} / {{system.damageThresholds.incapacitating}}</span>
+            </div>
+            <span class="attribute-description">{{localize "SRA2.DEVICE.ATTRIBUTES.DAMAGE_THRESHOLDS_DESC"}}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Description -->
+      <div class="ice-description device-description">
+        <h2>{{localize "SRA2.DEVICE.DESCRIPTION"}}</h2>
+        <textarea name="system.description" rows="5" placeholder="{{localize 'SRA2.DEVICE.DESCRIPTION_PLACEHOLDER'}}">{{system.description}}</textarea>
+      </div>
+
+      {{#if isGM}}
+      <div class="ice-description device-description gm-only">
+        <h2><i class="fas fa-user-secret"></i> {{localize "SRA2.GM_DESCRIPTION"}}</h2>
+        <textarea name="system.gmDescription" rows="4" placeholder="{{localize 'SRA2.GM_DESCRIPTION_PLACEHOLDER'}}">{{system.gmDescription}}</textarea>
+      </div>
+      {{/if}}
+    </section>
+  </div>
+</form>

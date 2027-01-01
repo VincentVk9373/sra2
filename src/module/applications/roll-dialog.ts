@@ -5,6 +5,7 @@ import * as ItemSearch from '../../../item-search.js';
 import { WEAPON_TYPES } from '../models/item-feat.js';
 import shadowAmpProbabilities from '../config/shadow-amp-probabilities.json';
 import { ACTOR_ATTRIBUTES, SKILL_SLUGS, SPEC_SLUGS } from '../config/constants.js';
+import { hasSevereWound, isSevereWoundPenaltyActive } from '../helpers/damage-box-utils.js';
 
 /**
  * Roll Dialog Application
@@ -24,6 +25,7 @@ export class RollDialog extends Application {
   private manualRRBonus: number = 0; // Manual RR bonus entered by user
   private coverBonus: number = 0; // Cover bonus dice added to defense rolls
   private aoeZone: number = 0; // Area of effect zones (each zone = 3m diameter, adds +1 to each target's defense)
+  private ignoreSevereWound: boolean = false; // Severe wound ignored for this roll (Stim patch…): no forced disadvantage
 
   constructor(rollData: RollRequestData) {
     super();
@@ -36,6 +38,9 @@ export class RollDialog extends Application {
       this.actor = game.actors?.get(rollData.actorId) || null;
     }
     
+    // A severe wound ignored on the actor (Stim patch…) is ignored by default for the roll
+    this.ignoreSevereWound = (this.actor?.system as any)?.ignoreSevereWound === true;
+
     // Get attacker token (priority: rollData.attackerTokenUuid > canvas search)
     if (rollData.attackerTokenUuid) {
       try {
@@ -115,6 +120,14 @@ export class RollDialog extends Application {
     if (rollData.isCounterAttack && rollData.availableWeapons && rollData.availableWeapons.length > 0 && this.actor) {
       this.autoSelectWeaponForCounterAttack();
     }
+  }
+
+  /**
+   * Does a severe wound force this roll to disadvantage? Not when the wound
+   * is ignored for this roll (Stim patch…).
+   */
+  private severeWoundForcesDisadvantage(): boolean {
+    return isSevereWoundPenaltyActive(this.actor, this.ignoreSevereWound);
   }
 
   /**
@@ -508,19 +521,10 @@ export class RollDialog extends Application {
       }
     }
 
-    // Check if actor has severe wound - force disadvantage mode
-    let hasSevereWound = false;
-    if (this.actor) {
-      const actorSystem = this.actor.system as any;
-      if (actorSystem.damage && actorSystem.damage.severe) {
-        // Check if at least one severe wound is marked (true)
-        hasSevereWound = Array.isArray(actorSystem.damage.severe) && 
-                         actorSystem.damage.severe.some((wound: boolean) => wound === true);
-      }
-    }
-    
-    // Force disadvantage mode if actor has severe wound
-    if (hasSevereWound) {
+    // A severe wound forces disadvantage, unless it is ignored for this roll (Stim patch…)
+    const actorHasSevereWound = hasSevereWound(this.actor);
+    const severeWoundForced = this.severeWoundForcesDisadvantage();
+    if (severeWoundForced) {
       this.rollMode = 'disadvantage';
     }
 
@@ -537,7 +541,9 @@ export class RollDialog extends Application {
     context.selectedRange = this.selectedRange;
     context.selectedRangeValue = selectedRangeValue;
     context.rollMode = this.rollMode;
-    context.hasSevereWound = hasSevereWound; // Pass to template to disable mode selection
+    context.hasSevereWound = actorHasSevereWound; // Shows the "ignore the wound" checkbox
+    context.severeWoundForced = severeWoundForced; // Disables the mode selection
+    context.ignoreSevereWound = this.ignoreSevereWound;
     context.hasHotSimAdvantage = hasHotSimAdvantage;
     context.rangeOptions = {
       melee: { label: game.i18n!.localize('SRA2.ROLL_DIALOG.RANGE_MELEE'), value: meleeRange },
@@ -1026,6 +1032,19 @@ export class RollDialog extends Application {
       }
     }
     
+    // A roll on an attribute that is not one of a character's (the Autopilot
+    // or Handling of a vehicle): it is the only choice, with its own dice.
+    // Picking a character attribute there would empty the pool.
+    const rolledAttribute = this.rollData.linkedAttribute;
+    if (this.actor && rolledAttribute && !(ACTOR_ATTRIBUTES as readonly string[]).includes(rolledAttribute)) {
+      attributeOptions.length = 0;
+      attributeOptions.push({
+        value: rolledAttribute,
+        label: this.rollData.skillName || rolledAttribute,
+        diceValue: Number((this.actor.system as any)?.attributes?.[rolledAttribute]) || 0
+      });
+    }
+
     context.attributeOptions = attributeOptions;
     
     // Determine selected attribute: use linkedAttribute from rollData if set,
@@ -1534,19 +1553,9 @@ export class RollDialog extends Application {
           rangeValueForSelected = longRange;
         }
         
-        // Check if actor has severe wound - if so, always force disadvantage
-        let hasSevereWound = false;
-        if (this.actor) {
-          const actorSystem = this.actor.system as any;
-          if (actorSystem.damage && actorSystem.damage.severe) {
-            hasSevereWound = Array.isArray(actorSystem.damage.severe) && 
-                             actorSystem.damage.severe.some((wound: boolean) => wound === true);
-          }
-        }
-        
         // Auto-set roll mode based on range value (can be overridden by user)
-        // But if actor has severe wound, always force disadvantage
-        if (hasSevereWound) {
+        // But a severe wound that is not ignored always forces disadvantage
+        if (this.severeWoundForcesDisadvantage()) {
           this.rollMode = 'disadvantage';
         } else {
           if (rangeValueForSelected === 'disadvantage') {
@@ -1563,18 +1572,8 @@ export class RollDialog extends Application {
 
     // Roll mode selection
     el.querySelectorAll<HTMLInputElement>('input[name="roll-mode"]').forEach(elem => elem.addEventListener('change', (event) => {
-      // Check if actor has severe wound - prevent changing mode
-      let hasSevereWound = false;
-      if (this.actor) {
-        const actorSystem = this.actor.system as any;
-        if (actorSystem.damage && actorSystem.damage.severe) {
-          hasSevereWound = Array.isArray(actorSystem.damage.severe) && 
-                           actorSystem.damage.severe.some((wound: boolean) => wound === true);
-        }
-      }
-      
-      // If actor has severe wound, force disadvantage and prevent change
-      if (hasSevereWound) {
+      // A severe wound that is not ignored forces disadvantage: prevent the change
+      if (this.severeWoundForcesDisadvantage()) {
         this.rollMode = 'disadvantage';
         // Re-render to reset the selection
         this.render();
@@ -1587,6 +1586,16 @@ export class RollDialog extends Application {
       if (modeValue === 'normal' || modeValue === 'disadvantage' || modeValue === 'advantage') {
         this.rollMode = modeValue as 'normal' | 'disadvantage' | 'advantage';
       }
+    }));
+
+    // Ignore the severe wound for this roll (Stim patch…): the roll mode is free again
+    el.querySelectorAll<HTMLInputElement>('input[name="ignore-severe-wound"]').forEach(elem => elem.addEventListener('change', (event) => {
+      this.ignoreSevereWound = (event.currentTarget as HTMLInputElement).checked;
+      // Drop the forced disadvantage; getData sets the mode again from the range, the connection mode or the wound
+      if (this.ignoreSevereWound && this.rollMode === 'disadvantage') {
+        this.rollMode = 'normal';
+      }
+      this.render();
     }));
 
     // Cover bonus input (defense only) — read on blur to avoid re-render while typing
@@ -1718,7 +1727,7 @@ export class RollDialog extends Application {
       // Block defense roll if no skill/spec is selected (unless using threshold for NPCs)
       if (this.rollData.isDefend && !this.rollData.threshold) {
         if (!this.rollData.skillName && !this.rollData.specName && dicePool === 0) {
-          ui.notifications?.warn(game.i18n!.localize('SRA2.ROLL_DIALOG.NO_SKILL_SELECTED') || 'Please select a defense skill');
+          ui.notifications?.warn(game.i18n!.localize('SRA2.FEATS.WEAPON.NO_SKILL_SELECTED'));
           return;
         }
       }

@@ -902,7 +902,10 @@ async function createRollChatMessage(
   const isCyberAttackType = rollData.itemType === 'cyberdeck-attack' || rollData.itemType === 'complex-form';
   if (isCyberAttackType && !rollData.isDefend && !rollData.isCounterAttack) {
     const defenderActor = defender?.actor || defender;
-    if (defenderActor?.type === 'ice') {
+    // A device (camera, lock…) is resolved the same way: it opposes a fixed
+    // number of successes, and never strikes back
+    const isDevice = defenderActor?.type === 'device';
+    if (defenderActor?.type === 'ice' || isDevice) {
       isCyberdeckVsIce = true;
       const iceSystem = defenderActor.system as any;
       const iceThreshold = iceSystem.threshold || iceSystem.serverIndex || 1;
@@ -931,6 +934,7 @@ async function createRollChatMessage(
           originalAttackerUuid: finalAttackerUuid,
           defenderUuid: finalDefenderUuid,
           isIceAttack: false,
+          isDevice,
           damageType: 'matrix',
           iceWins: false,
           iceDamageValue: 0,
@@ -949,6 +953,7 @@ async function createRollChatMessage(
           originalAttackerUuid: finalAttackerUuid,
           defenderUuid: finalDefenderUuid,
           isIceAttack: false,
+          isDevice,
           damageType: 'matrix',
           iceWins: false,
           iceDamageValue: 0,
@@ -973,6 +978,7 @@ async function createRollChatMessage(
           originalAttackerUuid: finalAttackerUuid,
           defenderUuid: finalDefenderUuid,
           isIceAttack: false,
+          isDevice,
           damageType: 'matrix',
           // ICE counter-damage: ICE inflicts damage to decker
           iceWins: true,
@@ -988,6 +994,9 @@ async function createRollChatMessage(
           cyberdeckItemId: rollData.itemId
         };
       }
+      // A disconnected device is only reached through a direct connection:
+      // the card says so, and leaves it to the table
+      if (isDevice && iceSystem.connected === false) defenseResult.deviceDisconnected = true;
     }
   }
 

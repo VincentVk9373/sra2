@@ -4,7 +4,8 @@
             "character": "Personnage",
             "vehicle": "Véhicule / Drone",
             "ice": "GLACE",
-            "server": "Serveur"
+            "server": "Serveur",
+            "device": "Appareil"
         },
         "Item": {
             "skill": "Compétence",
@@ -38,7 +39,8 @@
             "FEAT": "Feuille d'Atout SRA2",
             "SKILL": "Feuille de Compétence SRA2",
             "SPECIALIZATION": "Feuille de Spécialisation SRA2",
-            "METATYPE": "Feuille de Métatype SRA2"
+            "METATYPE": "Feuille de Métatype SRA2",
+            "DEVICE": "Feuille d'Appareil SRA2"
         },
         "ACTOR": {
             "CHARACTER_NAME": "Nom du Personnage"
@@ -189,7 +191,9 @@
                 "LIGHT_FORMULA": "Léger : VD > Structure + Blindage",
                 "SEVERE_FORMULA": "Grave : VD > (2 × Structure) + Blindage",
                 "INCAPACITATING_FORMULA": "Incapacitant : VD > (3 × Structure) + Blindage"
-            }
+            },
+            "ROLL_AUTOPILOT_TEST": "Lancer un test d'Autopilote",
+            "ROLL_HANDLING_TEST": "Lancer un test de manœuvre (Maniabilité)"
         },
         "ICE": {
             "NAME": "Nom de la GLACE",
@@ -364,7 +368,10 @@
             "GAUGE_TYPE": "Type de gauge",
             "GAUGE_PHYSICAL": "Physique",
             "GAUGE_MAGIC": "Magique",
-            "GAUGE_MATRIX": "Matriciel"
+            "GAUGE_MATRIX": "Matriciel",
+            "IGNORE_SEVERE_WOUND": "Blessure grave ignorée",
+            "IGNORE_SEVERE_WOUND_OFF": "Stim patch : ignorer le désavantage de la blessure grave",
+            "IGNORE_SEVERE_WOUND_ON": "Blessure grave ignorée (Stim patch) : cliquer pour rétablir le désavantage"
         },
         "FEATS": {
             "BOOKMARKED": "Favori",
@@ -761,7 +768,8 @@
                     "VTOL": "ADAV (Autopilote 6, Structure 10, Maniabilité 3, Vitesse 8, Blindage 0)",
                     "T_BIRD": "T-Bird (Autopilote 6, Structure 10, Maniabilité 3, Vitesse 10, Blindage 0)",
                     "GLIDER_WING": "Aile volante (Autopilote 6, Structure 3, Maniabilité 7, Vitesse 4, Blindage 0)"
-                }
+                },
+                "ROLL_HANDLING_SHORT": "Lancer la maniabilité"
             },
             "CYBERDECK": {
                 "SECTION_TITLE": "Informations Cyberdeck",
@@ -869,7 +877,8 @@
                     "MANIPULATION": "Sorts de manipulation",
                     "COUNTERSPELL": "Contresort"
                 }
-            }
+            },
+            "VEHICLE_CREATION_ERROR": "Impossible de créer le véhicule lié"
         },
         "COMBAT": {
             "ATTACK": "Attaque",
@@ -948,7 +957,9 @@
             "APPLY_CONNECTION_LOCK": "Verrouiller la connexion",
             "LOCATION_DISCOVERED": "Localisation découverte",
             "LOCATION_DISCOVERED_DESC": "La localisation physique de la cible a été découverte",
-            "DEALS_DAMAGE": "{name} inflige {damage} dégâts"
+            "DEALS_DAMAGE": "{name} inflige {damage} dégâts",
+            "DEVICE_THRESHOLD_LABEL": "Seuil de l'appareil :",
+            "DEVICE_DISCONNECTED_NOTE": "Appareil déconnecté : l'atteindre suppose une connexion directe"
         },
         "BOOKMARKS": {
             "TITLE": "Actions Rapides",
@@ -1135,6 +1146,10 @@
             "GEMINI": {
                 "TITLE": "Clé API Gemini",
                 "DESC": "Clé API Google Gemini pour la génération d'images de portraits. Laissez vide pour désactiver."
+            },
+            "AR_VISION": {
+                "TITLE": "Vision RA : montrer les équipements connectés",
+                "DESC": "Un personnage connecté à la Matrice (RA ou RV) voit, parmi les tokens visibles, les équipements connectés entourés d'un halo : véhicules et drones, appareils (caméras, serrures…), serveurs, GLACES et personnages connectés qui portent du cyberware ou un cyberdeck. Un personnage hors ligne ou déconnecté ne voit rien de tout cela, et son propre équipement n'apparaît plus aux autres."
             }
         },
         "ANARCHY_COUNTER": {
@@ -1222,7 +1237,9 @@
                 "DISASTER": "Désastre"
             },
             "MANUAL_RR_BONUS": "Bonus RR manuel",
-            "MANUAL_RR_BONUS_TOOLTIP": "Ajouter un bonus RR manuel (0-3)"
+            "MANUAL_RR_BONUS_TOOLTIP": "Ajouter un bonus RR manuel (0-3)",
+            "IGNORE_SEVERE_WOUND": "Ignorer la blessure grave (Stim patch…)",
+            "IGNORE_SEVERE_WOUND_HINT": "La blessure grave n'impose plus le désavantage pour ce jet"
         },
         "REFERENCE": "Référence",
         "BIO": "Bio",
@@ -1294,6 +1311,48 @@
             "GENERATE_PORTRAIT": "Générer Portrait IA",
             "GENERATING_IMAGE": "Génération du portrait en cours...",
             "IMAGE_GENERATED": "Portrait généré avec succès !"
+        },
+        "CREATURE": {
+            "SECTION": "Créatures liées",
+            "DROP_TITLE": "Ajouter au personnage",
+            "DROP_CONTENT": "Ajouter <strong>{name}</strong> comme contact, ou comme créature liée (esprit, sprite, familier…) ? Une créature liée est une copie de cet acteur, que les joueurs du personnage peuvent jouer.",
+            "DROP_AS_CREATURE": "Créature liée",
+            "DROP_AS_CONTACT": "Contact",
+            "LINKED": "Créature « {name} » liée au personnage",
+            "UNLINKED": "Créature déliée du personnage",
+            "CREATION_ERROR": "Impossible de créer la créature liée",
+            "OPEN_SHEET": "Ouvrir la fiche de la créature",
+            "OPEN_SHEET_ERROR": "Erreur lors de l'ouverture de la fiche de la créature",
+            "UNLINK": "Délier la créature"
+        },
+        "DEVICE": {
+            "NAME": "Nom de l'appareil",
+            "DEVICE_TYPE": "Type d'appareil",
+            "INDEX": "Indice de l'appareil",
+            "CONNECTED": "Connecté",
+            "DISCONNECTED": "Déconnecté",
+            "CONNECTED_HINT": "Un appareil déconnecté (éteint, sans liaison sans fil) n'apparaît pas en vision RA et n'est accessible depuis la Matrice que par une connexion directe",
+            "OUT_OF_ORDER": "Appareil hors service",
+            "DESCRIPTION": "Description",
+            "DESCRIPTION_PLACEHOLDER": "Ce que fait l'appareil, ce qu'il surveille ou verrouille...",
+            "ATTRIBUTES": {
+                "LABEL": "Attributs",
+                "INDEX_DESC": "De 1 (gadget grand public) à 12 (matériel militaire de pointe)",
+                "FIREWALL": "Firewall",
+                "FIREWALL_DESC": "Égal à l'indice de l'appareil",
+                "THRESHOLD": "Seuil",
+                "THRESHOLD_DESC": "Succès opposés à une action matricielle contre l'appareil (égal à son indice)",
+                "DAMAGE_THRESHOLDS": "Seuils de dégâts",
+                "DAMAGE_THRESHOLDS_DESC": "Léger / grave / incapacitant : Firewall, 2 × Firewall, 3 × Firewall"
+            },
+            "TYPES": {
+                "CAMERA": "Caméra",
+                "LOCK": "Serrure",
+                "SENSOR": "Capteur",
+                "TERMINAL": "Terminal",
+                "COMMLINK": "Commlink",
+                "OTHER": "Autre appareil"
+            }
         }
     }
 }
